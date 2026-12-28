@@ -52,3 +52,14 @@ test('real replay shows missing tokens and turn duration instead of fabricated z
   expect(screen.queryByText(/耗时 0ms/)).toBeNull();
   expect(screen.getByText(/耗时 缺数/)).toBeTruthy();
 });
+
+test('replay keeps trace navigation without duplicating per-turn model diagnostics', () => {
+  const value = normalizeSessionDetail(raw);
+  Object.assign(value.turns[0], { traceId: 'linked-trace', tokens: 7,
+    modelTokenSplit: { control: 2, business: 5, total: 7 },
+    auxModelGroups: { EMBEDDING: { logicalCalls: 1, totalTokens: 42 } } });
+  render(<SessionDetailModal session={value} visible onClose={() => {}} />);
+  expect(screen.getByText('linked-trace')).toBeTruthy();
+  expect(screen.queryByTestId('turn-token-split')).toBeNull();
+  expect(screen.queryByTestId('turn-aux')).toBeNull();
+});

@@ -62,7 +62,7 @@ public class BusinessEventController {
     private static final Set<String> FLOW_SUCCESS_RESULTS = Set.of("SUCCESS", "ACCEPTED");
     private static final Set<String> OUTCOME_REASONS = Set.of(
             "DEPENDENCY_UNAVAILABLE", "OUT_OF_SCOPE", "UNABLE_TO_ANSWER",
-            "UPSTREAM_ERROR", "REROUTE_EXHAUSTED");
+            "UPSTREAM_ERROR", "REROUTE_EXHAUSTED", "BUSINESS_REJECTED");
     private static final Set<String> ACTION_TYPES = Set.of(
             "open", "primary_action", "secondary_action");
     /**

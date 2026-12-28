@@ -1,0 +1,182 @@
+{
+  "total": {
+    "window": {
+      "from": "2026-12-27T03:35:00Z",
+      "to": "2026-12-27T03:50:00Z",
+      "step": "5m"
+    },
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 59,
+      "physicalAttempts": 59,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 59,
+      "latencyP50Ms": 1988,
+      "latencyP95Ms": 5674,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 59,
+        "totalCalls": 59,
+        "ratio": 1.0,
+        "label": "59/59",
+        "measuredCount": 59,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 174494,
+      "outputTokens": 3325,
+      "totalTokens": 177819,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "agent": {
+      "totalCalls": 59,
+      "avgLatency": 2254.59,
+      "errorRate": 0.0,
+      "totalTokens": 177819,
+      "inputTokens": 174494,
+      "outputTokens": 3325
+    },
+    "llm": {
+      "totalCalls": 59,
+      "avgLatency": 2254.59,
+      "errorRate": 0.0,
+      "totalTokens": 177819,
+      "inputTokens": 174494,
+      "outputTokens": 3325
+    }
+  },
+  "combined": {
+    "window": {
+      "from": "2026-12-27T03:35:00Z",
+      "to": "2026-12-27T03:55:00Z",
+      "step": "5m"
+    },
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 101,
+      "physicalAttempts": 101,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 101,
+      "latencyP50Ms": 1754,
+      "latencyP95Ms": 4981,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 101,
+        "totalCalls": 101,
+        "ratio": 1.0,
+        "label": "101/101",
+        "measuredCount": 101,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 287032,
+      "outputTokens": 5589,
+      "totalTokens": 292621,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "agent": {
+      "totalCalls": 101,
+      "avgLatency": 2447.31,
+      "errorRate": 0.0,
+      "totalTokens": 292621,
+      "inputTokens": 287032,
+      "outputTokens": 5589
+    },
+    "llm": {
+      "totalCalls": 101,
+      "avgLatency": 2447.31,
+      "errorRate": 0.0,
+      "totalTokens": 292621,
+      "inputTokens": 287032,
+      "outputTokens": 5589
+    }
+  },
+  "insight": {
+    "window": {
+      "range": "24h",
+      "step": "5m",
+      "mode": "realtime",
+      "from": "2026-12-26T03:55:00Z",
+      "to": "2026-12-27T03:55:00Z",
+      "supportedRanges": [
+        "30m",
+        "1h",
+        "6h",
+        "24h",
+        "7d",
+        "30d",
+        "90d"
+      ],
+      "stepByRange": {
+        "30m": "5m",
+        "1h": "5m",
+        "6h": "5m",
+        "24h": "5m",
+        "7d": "1h",
+        "30d": "1d",
+        "90d": "1d"
+      },
+      "stepNote": "step 是受治理点的聚合步长；展示范围为 range，两者不要混用。"
+    },
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 211,
+      "physicalAttempts": 211,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 211,
+      "latencyP50Ms": 1613,
+      "latencyP95Ms": 4978,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 211,
+        "totalCalls": 211,
+        "ratio": 1.0,
+        "label": "211/211",
+        "measuredCount": 211,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 554138,
+      "outputTokens": 9688,
+      "totalTokens": 563826,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "agent": {
+      "totalCalls": 211,
+      "avgLatency": 2234.8,
+      "errorRate": 0.0,
+      "totalTokens": 563826,
+      "inputTokens": 554138,
+      "outputTokens": 9688
+    },
+    "llm": {
+      "totalCalls": 211,
+      "avgLatency": 2234.8,
+      "errorRate": 0.0,
+      "totalTokens": 561402,
+      "inputTokens": 551973,
+      "outputTokens": 9429
+    }
+  }
+}

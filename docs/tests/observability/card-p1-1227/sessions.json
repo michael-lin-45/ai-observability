@@ -1,0 +1,710 @@
+{
+  "E3": {
+    "session": "conv-a3dab4b0-807d-4653-ac9f-3e55ef6d0021",
+    "tokens": 8039,
+    "turns": [
+      {
+        "traceId": "44a6c2d50e77aef3eacc3315b2447ef0",
+        "state": "FAILED",
+        "technical": "ERROR",
+        "modelTokenSplit": {
+          "control": 2335,
+          "business": 5704,
+          "control_calls": 1,
+          "total": 8039
+        },
+        "controlLayers": [
+          "L1b"
+        ],
+        "modelCalls": 2,
+        "intent": "MARKETING_RECOMMEND",
+        "modelSpans": [
+          {
+            "span": "4ed95cbc927774a8",
+            "input": 2185,
+            "output": 150
+          },
+          {
+            "span": "a7a7b371a4663825",
+            "input": 5689,
+            "output": 15
+          }
+        ]
+      }
+    ],
+    "window": {
+      "from": "2026-12-27T05:04:09.485Z",
+      "to": "2026-12-27T05:04:33.813Z"
+    },
+    "auxiliary": {},
+    "views": {
+      "generation": 8039,
+      "agent": 8039,
+      "llm": 8039
+    },
+    "control": 2335,
+    "business": 5704,
+    "ui": {
+      "sessionLabel": "中控 2,335\n业务模型 5,704",
+      "turnLabels": [
+        "整轮 8,039 Token中控 2,335业务模型 5,704"
+      ],
+      "labels": [
+        "整轮 8,039 Token\n中控 2,335\n业务模型 5,704"
+      ]
+    }
+  },
+  "S": {
+    "session": "conv-d346a5c1-26be-4abd-a261-f6ba5a4109d1",
+    "tokens": 35942,
+    "turns": [
+      {
+        "traceId": "73f0e3257932146f3f3bfea9e17065a2",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 3364,
+          "control_calls": 0,
+          "total": 3364
+        },
+        "controlLayers": [],
+        "modelCalls": 2,
+        "intent": "CARD_RIGHTS_QUERY",
+        "modelSpans": [
+          {
+            "span": "1490c55d750ddb20",
+            "input": 1429,
+            "output": 16
+          },
+          {
+            "span": "6e8e089fa0b1cb85",
+            "input": 1889,
+            "output": 30
+          }
+        ],
+        "links": {
+          "logs": 6,
+          "same": true,
+          "linked": true,
+          "graphs": 3,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "5608bac4684bb2bcef615c44f593ab88",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 11541,
+          "control_calls": 0,
+          "total": 11541
+        },
+        "controlLayers": [],
+        "modelCalls": 3,
+        "intent": "LOCAL_DEAL",
+        "modelSpans": [
+          {
+            "span": "f30416bcfbde8555",
+            "input": 4096,
+            "output": 121
+          },
+          {
+            "span": "c2b20c991f764486",
+            "input": 2706,
+            "output": 21
+          },
+          {
+            "span": "921782a8015d3acc",
+            "input": 4576,
+            "output": 21
+          }
+        ],
+        "links": {
+          "logs": 5,
+          "same": true,
+          "linked": true,
+          "graphs": 4,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "31938c093362cfba1df184f86178cfab",
+        "state": "FAILED",
+        "technical": "ERROR",
+        "modelTokenSplit": {
+          "control": 2188,
+          "business": 7174,
+          "control_calls": 1,
+          "total": 9362
+        },
+        "controlLayers": [
+          "L1b"
+        ],
+        "modelCalls": 3,
+        "intent": "MARKETING_RECOMMEND",
+        "modelSpans": [
+          {
+            "span": "0d220d5a0099d824",
+            "input": 2100,
+            "output": 88
+          },
+          {
+            "span": "fe4e366de0b6ca0d",
+            "input": 5784,
+            "output": 15
+          },
+          {
+            "span": "2b0727ae6a1d9a35",
+            "input": 1345,
+            "output": 30
+          }
+        ],
+        "links": {
+          "logs": 5,
+          "same": true,
+          "linked": true,
+          "graphs": 0,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "9b9e02746eff4e45a8b44f6454bf5b1a",
+        "state": "FAILED",
+        "technical": "ERROR",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 0,
+          "control_calls": 0,
+          "total": 0
+        },
+        "controlLayers": [],
+        "modelCalls": 0,
+        "intent": "POINTS_MALL_BROWSE",
+        "modelSpans": [],
+        "links": {
+          "logs": 8,
+          "same": true,
+          "linked": true,
+          "graphs": 0,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "6acd5e9451c9b53e8e2a738e54b0a0fa",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 2186,
+          "business": 9489,
+          "control_calls": 1,
+          "total": 11675
+        },
+        "controlLayers": [
+          "L1b"
+        ],
+        "modelCalls": 5,
+        "intent": "POINTS_MALL_EXTRACT",
+        "modelSpans": [
+          {
+            "span": "8ee855a0acd4015b",
+            "input": 2093,
+            "output": 93
+          },
+          {
+            "span": "831ddefcdb1f7500",
+            "input": 4364,
+            "output": 36
+          },
+          {
+            "span": "92527edbef71d182",
+            "input": 2108,
+            "output": 20
+          },
+          {
+            "span": "92ecadd96d4f9433",
+            "input": 1916,
+            "output": 19
+          },
+          {
+            "span": "63d859d13bafe5aa",
+            "input": 1008,
+            "output": 18
+          }
+        ],
+        "links": {
+          "logs": 7,
+          "same": true,
+          "linked": true,
+          "graphs": 5,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "ad01a67fde35847aa0d2a57421b8f0f6",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 0,
+          "control_calls": 0,
+          "total": 0
+        },
+        "controlLayers": [],
+        "modelCalls": 0,
+        "intent": "POINTS_MALL_BALANCE",
+        "modelSpans": [],
+        "links": {
+          "logs": 6,
+          "same": true,
+          "linked": true,
+          "graphs": 5,
+          "missing": 0
+        }
+      }
+    ],
+    "window": {
+      "from": "2026-12-27T05:06:05.938Z",
+      "to": "2026-12-27T05:09:00.071Z"
+    },
+    "auxiliary": {
+      "EMBEDDING": 39
+    },
+    "views": {
+      "generation": 35942,
+      "agent": 35942,
+      "llm": 35942
+    },
+    "control": 4374,
+    "business": 31568,
+    "ui": {
+      "sessionLabel": "中控 4,374\n业务模型 31,568",
+      "turnLabels": [
+        "整轮 3,364 Token中控 0业务模型 3,364",
+        "整轮 11,541 Token中控 0业务模型 11,541",
+        "整轮 9,362 Token中控 2,188业务模型 7,174",
+        "整轮 0 Token中控 0业务模型 0",
+        "整轮 11,675 Token中控 2,186业务模型 9,489",
+        "整轮 0 Token中控 0业务模型 0"
+      ],
+      "labels": [
+        "整轮 3,364 Token\n中控 0\n业务模型 3,364",
+        "整轮 11,541 Token\n中控 0\n业务模型 11,541",
+        "整轮 9,362 Token\n中控 2,188\n业务模型 7,174",
+        "整轮 0 Token\n中控 0\n业务模型 0",
+        "整轮 11,675 Token\n中控 2,186\n业务模型 9,489",
+        "整轮 0 Token\n中控 0\n业务模型 0"
+      ]
+    }
+  },
+  "K": {
+    "session": "conv-6b935ce1-8f3c-4ede-bf24-774f6aa5e264",
+    "tokens": 35547,
+    "turns": [
+      {
+        "traceId": "ba4189877b86dc68e9c7c184bed9fb18",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 2400,
+          "business": 9538,
+          "control_calls": 1,
+          "total": 11938
+        },
+        "controlLayers": [
+          "L1b"
+        ],
+        "modelCalls": 5,
+        "intent": "POINTS_MALL_EXTRACT",
+        "modelSpans": [
+          {
+            "span": "455751bfac75c458",
+            "input": 2160,
+            "output": 240
+          },
+          {
+            "span": "da8c5b2f1447fd2e",
+            "input": 4751,
+            "output": 37
+          },
+          {
+            "span": "9958d18f8bc98710",
+            "input": 2035,
+            "output": 14
+          },
+          {
+            "span": "709c580b5d7ecb49",
+            "input": 1742,
+            "output": 17
+          },
+          {
+            "span": "de43c6043cc50341",
+            "input": 930,
+            "output": 12
+          }
+        ],
+        "links": {
+          "logs": 7,
+          "same": true,
+          "linked": true,
+          "graphs": 5,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "4f1dfb251d2619af496e424fb4e14ce0",
+        "state": "FAILED",
+        "technical": "ERROR",
+        "modelTokenSplit": {
+          "control": 2232,
+          "business": 7080,
+          "control_calls": 1,
+          "total": 9312
+        },
+        "controlLayers": [
+          "L1b"
+        ],
+        "modelCalls": 3,
+        "intent": "MARKETING_RECOMMEND",
+        "modelSpans": [
+          {
+            "span": "baa49da4b5042f14",
+            "input": 2100,
+            "output": 132
+          },
+          {
+            "span": "5c4730b1f356b6f7",
+            "input": 5741,
+            "output": 19
+          },
+          {
+            "span": "5c86e532b51c7ca0",
+            "input": 1304,
+            "output": 16
+          }
+        ],
+        "links": {
+          "logs": 6,
+          "same": true,
+          "linked": true,
+          "graphs": 0,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "ee453a0dd7c77059a8994a2a191baed9",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 14297,
+          "control_calls": 0,
+          "total": 14297
+        },
+        "controlLayers": [],
+        "modelCalls": 4,
+        "intent": "LOCAL_DEAL",
+        "modelSpans": [
+          {
+            "span": "d2be4befec1c4b02",
+            "input": 4689,
+            "output": 119
+          },
+          {
+            "span": "5cf4839af71b100a",
+            "input": 1720,
+            "output": 125
+          },
+          {
+            "span": "b56dc9b770d0f7a9",
+            "input": 3030,
+            "output": 13
+          },
+          {
+            "span": "e0b624892bc21290",
+            "input": 4578,
+            "output": 23
+          }
+        ],
+        "links": {
+          "logs": 6,
+          "same": true,
+          "linked": true,
+          "graphs": 6,
+          "missing": 0
+        }
+      }
+    ],
+    "window": {
+      "from": "2026-12-27T05:09:10.489Z",
+      "to": "2026-12-27T05:10:25.115Z"
+    },
+    "auxiliary": {
+      "EMBEDDING": 26,
+      "RECOMMENDATION": 45
+    },
+    "views": {
+      "generation": 35547,
+      "agent": 35547,
+      "llm": 35547
+    },
+    "control": 4632,
+    "business": 30915
+  },
+  "S2": {
+    "session": "conv-10a720c1-56ce-4205-8f6e-1a8e6cb66157",
+    "tokens": 37790,
+    "turns": [
+      {
+        "traceId": "ebbc7b41e1746f9194799a8098f44017",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 3355,
+          "control_calls": 0,
+          "total": 3355
+        },
+        "controlLayers": [],
+        "modelCalls": 2,
+        "intent": "CARD_RIGHTS_QUERY",
+        "modelSpans": [
+          {
+            "span": "151869e0e96c891a",
+            "input": 1429,
+            "output": 16
+          },
+          {
+            "span": "cf94e50c16ed0b70",
+            "input": 1889,
+            "output": 21
+          }
+        ],
+        "links": {
+          "logs": 6,
+          "same": true,
+          "linked": true,
+          "graphs": 3,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "3a9dbdecd2331462955236d8846e3681",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 11434,
+          "control_calls": 0,
+          "total": 11434
+        },
+        "controlLayers": [],
+        "modelCalls": 3,
+        "intent": "LOCAL_DEAL",
+        "modelSpans": [
+          {
+            "span": "0a6d90904869f237",
+            "input": 4087,
+            "output": 77
+          },
+          {
+            "span": "536d4c5579422e40",
+            "input": 3022,
+            "output": 11
+          },
+          {
+            "span": "5d5fb85f217b951f",
+            "input": 4215,
+            "output": 22
+          }
+        ],
+        "links": {
+          "logs": 5,
+          "same": true,
+          "linked": true,
+          "graphs": 4,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "d196d96fb9f7692677f29e11e44bf6f4",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 2595,
+          "business": 7576,
+          "control_calls": 1,
+          "total": 10171
+        },
+        "controlLayers": [
+          "L1b"
+        ],
+        "modelCalls": 4,
+        "intent": "MARKETING_RECOMMEND",
+        "modelSpans": [
+          {
+            "span": "8d0cc2b4fbc5067c",
+            "input": 2179,
+            "output": 416
+          },
+          {
+            "span": "2c006ca7f2a33db1",
+            "input": 5759,
+            "output": 15
+          },
+          {
+            "span": "cc3e6d2bf8ae5e1e",
+            "input": 1320,
+            "output": 30
+          },
+          {
+            "span": "edc0ff30b9076de5",
+            "input": 426,
+            "output": 26
+          }
+        ],
+        "links": {
+          "logs": 5,
+          "same": true,
+          "linked": true,
+          "graphs": 2,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "49b72706de8fb8795b378520d587a394",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 634,
+          "control_calls": 0,
+          "total": 634
+        },
+        "controlLayers": [],
+        "modelCalls": 1,
+        "intent": "POINTS_MALL_BROWSE",
+        "modelSpans": [
+          {
+            "span": "6a203ba526dce170",
+            "input": 614,
+            "output": 20
+          }
+        ],
+        "links": {
+          "logs": 8,
+          "same": true,
+          "linked": true,
+          "graphs": 5,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "7e7113c52c7335d1377fa0d44efa28c4",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 2212,
+          "business": 9984,
+          "control_calls": 1,
+          "total": 12196
+        },
+        "controlLayers": [
+          "L1b"
+        ],
+        "modelCalls": 5,
+        "intent": "POINTS_MALL_EXTRACT",
+        "modelSpans": [
+          {
+            "span": "48df093a9435aaf2",
+            "input": 2115,
+            "output": 97
+          },
+          {
+            "span": "429bc0454058fe86",
+            "input": 4898,
+            "output": 45
+          },
+          {
+            "span": "07b0d60a3e91b24d",
+            "input": 2108,
+            "output": 20
+          },
+          {
+            "span": "0e108f2522f0f0b8",
+            "input": 1916,
+            "output": 20
+          },
+          {
+            "span": "7bc7a6973f9c6621",
+            "input": 957,
+            "output": 20
+          }
+        ],
+        "links": {
+          "logs": 7,
+          "same": true,
+          "linked": true,
+          "graphs": 5,
+          "missing": 0
+        }
+      },
+      {
+        "traceId": "220f4d7cc23c116e1ad094f92544b161",
+        "state": "COMPLETED",
+        "technical": "OK",
+        "modelTokenSplit": {
+          "control": 0,
+          "business": 0,
+          "control_calls": 0,
+          "total": 0
+        },
+        "controlLayers": [],
+        "modelCalls": 0,
+        "intent": "POINTS_MALL_BALANCE",
+        "modelSpans": [],
+        "links": {
+          "logs": 6,
+          "same": true,
+          "linked": true,
+          "graphs": 5,
+          "missing": 0
+        }
+      }
+    ],
+    "window": {
+      "from": "2026-12-27T05:12:22.166Z",
+      "to": "2026-12-27T05:13:24.550Z"
+    },
+    "auxiliary": {
+      "EMBEDDING": 39
+    },
+    "views": {
+      "generation": 37790,
+      "agent": 37790,
+      "llm": 37790
+    },
+    "control": 4807,
+    "business": 32983,
+    "ui": {
+      "sessionLabel": "中控 4,807\n业务模型 32,983",
+      "turnLabels": [
+        "整轮 3,355 Token中控 0业务模型 3,355",
+        "整轮 11,434 Token中控 0业务模型 11,434",
+        "整轮 10,171 Token中控 2,595业务模型 7,576",
+        "整轮 634 Token中控 0业务模型 634",
+        "整轮 12,196 Token中控 2,212业务模型 9,984",
+        "整轮 0 Token中控 0业务模型 0"
+      ],
+      "labels": [
+        "整轮 3,355 Token\n中控 0\n业务模型 3,355",
+        "整轮 11,434 Token\n中控 0\n业务模型 11,434",
+        "整轮 10,171 Token\n中控 2,595\n业务模型 7,576",
+        "整轮 634 Token\n中控 0\n业务模型 634",
+        "整轮 12,196 Token\n中控 2,212\n业务模型 9,984",
+        "整轮 0 Token\n中控 0\n业务模型 0"
+      ]
+    }
+  }
+}

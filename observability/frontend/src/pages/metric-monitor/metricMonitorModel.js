@@ -163,9 +163,12 @@ export function formatCoverageBadge(reduction, totalSystems, systemDisplays = {}
 // BusinessEventFunnelQuery emits running totals from query.from(), not disjoint buckets.
 const PERIOD_RATIOS = new Set([
   'USG-006', 'USG-014', 'USG-015', 'USG-016', 'USG-017',
-  'BUS-003', 'BUS-008', 'BUS-009', 'BUS-017', 'BUS-018', 'QLT-027',
+  'BUS-003', 'BUS-023', 'BUS-008', 'BUS-017', 'QLT-027',
 ]);
 
+// Distinct flows and turns are scoped to the producing system. They are
+// cumulative counts, never rates or independent five-minute increments.
+const PERIOD_COUNTS = new Set(['BUS-002', 'BUS-022', 'BUS-018']);
 function isPeriodRatio(entry, result) {
   return result?.source === 'business-event' && PERIOD_RATIOS.has(entry?.metricId);
 }
@@ -723,7 +726,10 @@ export function reduceMetricResult(entry, result) {
   let p50 = null;
   let p95 = null;
   let p99 = null;
-  if (isPeriodRatio(entry, result)) {
+  if (result?.source === 'business-event' && PERIOD_COUNTS.has(entry.metricId)) {
+    if (seriesCount > 1) return { value: null, status: 'MULTI_DIMENSION' };
+    value = sumLatestPerSystem(rawPoints);
+  } else if (isPeriodRatio(entry, result)) {
     // Sorted by timestamp. Each authorized system contributes its final observation once.
     const finalBySystem = new Map(rawPoints.map(point => [pointSystem(point) || '', point]));
     value = finalBySystem.size === 1 ? pointValue(latest) : weightedRatio([...finalBySystem.values()]);

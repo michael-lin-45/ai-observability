@@ -76,10 +76,15 @@ export function InsightTrafficEvidence({ rows }) {
     const only = ranked[0];
     const visitors = rows.reduce((sum, row) => sum + (row.knownVisitors || 0), 0);
     return <Panel title="页面访问分布" testId="insight-traffic" extra={counts}>
-      <p className="ix-inline-status" data-testid="insight-traffic-compact" data-page-count="1">
-        {phrase('所选时段仅记录到 1 类页面：{0} · {1} 次访问', [displayPage(only.name), formatMetricValue(only.value)])}
-        {visitors > 0 && phrase(' · 可识别访客 {0} 人', [formatMetricValue(visitors)])}
-      </p>
+      <div className="ix-kpis ix-kpis--compact ix-kpis--3col" data-testid="insight-traffic-compact" data-page-count="1">
+        {[[phrase('访问页面'), displayPage(only.name), '#3975b7'],
+          [phrase('访问次数'), formatMetricValue(only.value), '#16877f'],
+          [phrase('可识别访客'), rows.every(r => Number.isFinite(r.knownVisitors)) ? formatMetricValue(visitors) : '—', '#7754bc']
+        ].map(([label,value,color]) => <div className="ix-kpi" key={label} style={{'--ix-accent':color}}>
+          <div className="ix-kpi__top"><span className="ix-kpi__label">{label}</span></div>
+          <div className="ix-kpi__value">{value}</div>
+        </div>)}
+      </div>
     </Panel>;
   }
   const displayed = ranked.slice(0, DISTRIBUTION_LIMIT);
@@ -228,14 +233,18 @@ export function InsightIntentEvidence({ rows, agentRows, routeAgent, onRouteAgen
       {phrase('已归属智能体 {0} / {1} 轮', [formatMetricValue(attributedTurns), formatMetricValue(total)])}
     </p>}
     {!agents.size && <p className="ix-chart-note">{phrase('暂无智能体归属数据')}</p>}
-    <ul className="ix-route-bars" aria-label={phrase('路由意图分布')}>
-      {shown.map((intent) => <li key={intent.key == null ? 'other:' : `intent:${intent.key}`}>
-        <span>{intent.label}</span>
-        <meter aria-hidden="true" max={Math.max(1, total)} value={intent.value} />
-        <strong>{formatMetricValue(intent.value)}</strong>
-        <span>{formatMetricValue(total > 0 ? intent.value / total : null, undefined, '%')}</span>
-      </li>)}
-    </ul>
+    <div className="ix-token-distribution ix-route-distribution">
+      <DistributionRing ranked={shown.map(item => ({ intent: item.label, value: item.value }))}
+        total={total} labelFor={label => label} unit={phrase('轮')} testId="insight-route-ring" />
+      <ul role="list" aria-label={phrase('路由意图分布')}>
+        {shown.map((intent, index) => <li className="ix-token-share" key={intent.key == null ? 'other:' : 'intent:' + intent.key}>
+          <i aria-hidden="true" style={{ background: tokenColors[index % tokenColors.length] }} />
+          <span>{intent.label}</span>
+          <strong>{formatMetricValue(intent.value)}</strong>
+          <small>{formatMetricValue(total > 0 ? intent.value / total : null, undefined, '%')}</small>
+        </li>)}
+      </ul>
+    </div>
     <details className="ix-route-details">
       <summary>{phrase('路由意图明细')}</summary>
       <EvidenceTable rows={sorted} rowKey={row => JSON.stringify([row.system, row.intent])} columns={columns}
@@ -290,17 +299,29 @@ export function InsightSlowSessions({ measurement, canReplay }) {
   </Panel>;
 }
 
-const tokenBarColors = ['#1677ff', '#52c41a', '#722ed1', '#13c2c2', '#faad14', '#8c8c8c'];
+const tokenColors = ['#2476d8', '#119187', '#735ac6', '#de9120', '#ce5774', '#4689a4', '#839644', '#ac589f', '#58729c', '#b86a36', '#3eada6', '#8c72da'];
+function DistributionRing({ ranked, total, labelFor, unit = 'Token', testId = 'insight-token-ring' }) {
+  let offset = 0;
+  return <svg className="ix-token-ring" viewBox="0 0 160 160" aria-hidden="true" data-testid={testId}>
+    <circle cx="80" cy="80" r="62" fill="none" stroke="#edf2f7" strokeWidth="26" />
+    {total > 0 && ranked.map(({ intent, value }, index) => {
+      const share = 100 * value / total;
+      const start = offset;
+      offset += share;
+      return value > 0 && <circle key={intent} cx="80" cy="80" r="62" fill="none" pathLength="100"
+        transform="rotate(-90 80 80)" stroke={tokenColors[index % tokenColors.length]} strokeWidth="26"
+        strokeDasharray={`${share} ${100 - share}`} strokeDashoffset={-start}>
+        <title>{labelFor(intent)} · {formatMetricValue(value)} {unit} · {formatMetricValue(value / total, undefined, '%')}</title>
+      </circle>;
+    })}
+    <text x="80" y="78" textAnchor="middle" fill="#17395f" fontWeight="700" fontSize={String(total).length > 7 ? 11 : 15}>{formatMetricValue(total)}</text>
+    <text x="80" y="96" textAnchor="middle" fill="#61758c" fontSize="11">{unit}</text>
+  </svg>;
+}
 
-/**
- * 已归属 Token 分布 —— 水平降序条形图。
- *
- * 旧实现是实心饼图：意图一多，扇形角度差异几乎读不出来，越小的意图越像同一条细缝。
- * 条形图共享同一基线，长度可直接比较，排序本身也给出「谁最耗 Token」的结论。
- */
-export function InsightTokenDistribution({ rows, sourceNote }) {
-  const fields = [['inputTokens', 'inputSamples'], ['outputTokens', 'outputSamples']];
-  const hasCount = value => Number.isFinite(value) && value >= 0;
+const fields = [['inputTokens', 'inputSamples'], ['outputTokens', 'outputSamples']];
+const hasCount = value => Number.isFinite(value) && value >= 0;
+function rankIntents(rows) {
   const empty = () => ({ value: 0, inputTokens: null, outputTokens: null });
   const add = (entry, row) => {
     for (const [field] of fields) {
@@ -320,6 +341,15 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
   const ranked = [...byIntent].map(([intent, values]) => ({ intent, ...values }))
     .filter(entry => fields.some(([field]) => entry[field] !== null))
     .sort((a, b) => b.value - a.value);
+  return { ranked, byIntent };
+}
+
+export function tokenIntentColors(rows) {
+  return new Map(rankIntents(rows).ranked.map(({ intent }, index) => [intent, tokenColors[index % tokenColors.length]]));
+}
+
+export function InsightTokenDistribution({ rows, sourceNote }) {
+  const { ranked, byIntent } = rankIntents(rows);
   if (!ranked.length) return null;
   const partialUsage = rows.some(row => fields.some(([field, samples]) => !hasCount(row[field])
     || (Number.isInteger(row.calls) && Number.isInteger(row[samples]) && row[samples] < row.calls)));
@@ -330,16 +360,16 @@ export function InsightTokenDistribution({ rows, sourceNote }) {
     extra={<strong className="ix-evidence-total">
       {partialUsage ? phrase('已记录 {0} Token', [formatMetricValue(total)]) : formatMetricValue(total)}
     </strong>}>
-    <div className="ix-stage-list" data-testid="insight-token-bars" role="list">
-      {ranked.map((item, index) => <div className="ix-evidence-count" role="listitem"
-        key={item.intent || 'unrecorded'}>
-        <span title={labelFor(item.intent)}>{labelFor(item.intent)}</span>
-        <meter max={total || 1} value={item.value} aria-hidden="true" />
-        <strong>{formatMetricValue(item.value)}</strong>
-        <small style={{ color: tokenBarColors[index % tokenBarColors.length] }}>
-          {formatMetricValue(total ? item.value / total : null, undefined, '%')}
-        </small>
-      </div>)}
+    <div className="ix-token-distribution">
+      <DistributionRing ranked={ranked} total={total} labelFor={labelFor} />
+      <div data-testid="insight-token-bars" role="list">
+        {ranked.map((item, index) => <div className="ix-token-share" role="listitem" key={item.intent}>
+          <i aria-hidden="true" style={{ background: tokenColors[index % tokenColors.length] }} />
+          <span>{labelFor(item.intent)}</span>
+          <strong>{formatMetricValue(item.value)}</strong>
+          <small>{formatMetricValue(total ? item.value / total : null, undefined, '%')}</small>
+        </div>)}
+      </div>
     </div>
     {partialUsage && <p className="ix-chart-note">{phrase('部分输入或输出用量未记录。')}</p>}
     {sourceNote && <p className="ix-chart-note">{phrase(sourceNote)}</p>}

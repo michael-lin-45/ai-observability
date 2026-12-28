@@ -25,3 +25,5 @@
 
 `runtime/` 和 `data/` 是本机资产，不提交 Git。生产必须改用受管 HA Prometheus/Thanos/Mimir，
 或完全使用 SQL/Flink 查询 adapter；不得把本目录的单机 TSDB 当作生产权威存储。
+
+REL-018 的权威查询使用同一授权范围内的 OTLP 开始和失败原始计数。Prometheus 规则用于采集诊断，活跃的计数序列都需要具有窗口左侧样本。缺少失败计数序列或其基线时，诊断规则保持空窗。

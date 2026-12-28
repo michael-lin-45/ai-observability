@@ -4,7 +4,8 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import SessionFilter from '../components/SessionFilter';
 import SessionTable from '../components/SessionTable';
 import SessionDetailModal from '../components/SessionDetailModal';
-import { fetchSessions, fetchSessionDetail } from '../api/client';
+import TraceTransition, { stageTrace, traceKey } from '../components/trace-detail/TraceTransition';
+import { fetchSessions, fetchSessionDetail, fetchTraceDetail } from '../api/client';
 import { formatBeijingTime } from '../utils/time';
 import { resolveListPage } from '../utils/listQuery';
 import { resolveTimeRangeFrom } from '../utils/timeRange';
@@ -73,6 +74,13 @@ function SessionViewerPage() {
 
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
+  const jump = useRef(null);
+  const [openingTrace, setOpeningTrace] = useState(false);
+  useEffect(() => {
+    if (modalVisible) import('../components/trace-detail/TraceDetailDrawer').catch(() => {});
+    setOpeningTrace(false);
+    return () => jump.current?.abort();
+  }, [modalVisible, scopeGeneration]);
   const [selectedSession, setSelectedSession] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   // 裸 ID 多命中 409（§N.7.1）：授权内候选列表，选择后才发精确三元组请求
@@ -320,7 +328,7 @@ function SessionViewerPage() {
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);
 
-  const handleTraceClick = useCallback((traceId, context = null) => {
+  const handleTraceClick = useCallback(async (traceId, context = null) => {
     if (traceId) {
       const returnContext = context?.sessionId
         ? {
@@ -333,9 +341,33 @@ function SessionViewerPage() {
           ...(context.sourceSystemKey ? { sourceSystemKey: context.sourceSystemKey } : {}),
         }
         : undefined;
+      jump.current?.abort();
+      const controller = new AbortController();
+      jump.current = controller;
+      if (!ready || (validateScope && [context?.sourceSystemKey, context?.systemKey]
+          .some(k => k && !expectedSystems.includes(k)))) {
+        openTraceDetail(traceId, returnContext);
+        return;
+      }
+      const target = systemKey || context?.sourceSystemKey || undefined;
+      if (returnContext?.sessionId) {
+        setOpeningTrace(true);
+        try {
+          const detail = await fetchTraceDetail(traceId, { signal: controller.signal, includeProcess: true, systemKey: target });
+          if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
+          // The destination performs its normal system and Trace validation before display.
+          stageTrace(traceKey(scopeGeneration, target, traceId, returnContext.sessionId), detail);
+        } catch (failure) {
+          if (controller.signal.aborted || !isCurrent(scopeGeneration)) return;
+          setOpeningTrace(false);
+          setDetailNotice(failure?.response?.status === 404 ? '链路不存在或无权访问' : '链路详情加载失败');
+          return;
+        }
+        setOpeningTrace(false);
+      }
       openTraceDetail(traceId, returnContext);
     }
-  }, []);
+  }, [ready, validateScope, expectedSystems, systemKey, isCurrent, scopeGeneration]);
 
   // 满意度提交由详情弹窗直接打后端；这里只是留给外部联动的挂点。
   // 不再往 console 打会话标识 —— sessionId 属于被观测数据，console 会把它们带进浏览器日志。
@@ -445,6 +477,7 @@ function SessionViewerPage() {
       </div>
 
       {/* 会话回放 Modal */}
+      <TraceTransition active={openingTrace} />
       <SessionDetailModal
         session={selectedSession}
         visible={modalVisible}

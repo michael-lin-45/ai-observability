@@ -31,7 +31,7 @@ public final class BusinessEventFunnelQuery {
             "USG-001", "USG-008", "USG-011",
             "USG-006", "USG-016", "USG-017",
             "USG-014", "USG-015",
-            "BUS-002", "BUS-003", "BUS-007", "BUS-008",
+            "BUS-002", "BUS-003", "BUS-022", "BUS-023", "BUS-007", "BUS-008",
             "BUS-009", "BUS-012", "BUS-017", "BUS-018", "QLT-027");
 
     /**
@@ -43,7 +43,7 @@ public final class BusinessEventFunnelQuery {
      */
     private static final Set<String> SELECTED_PERIOD_METRICS = Set.of(
             "USG-001", "USG-006", "USG-008", "USG-011", "USG-014", "USG-015", "USG-016", "USG-017",
-            "BUS-003", "BUS-008", "BUS-009", "BUS-017", "BUS-018", "QLT-027");
+            "BUS-002", "BUS-003", "BUS-022", "BUS-023", "BUS-008", "BUS-009", "BUS-017", "BUS-018", "QLT-027");
 
     private static final Duration BUSINESS_ATTRIBUTION_WINDOW = Duration.ofHours(24);
     private static final Set<String> REFUSAL_REASONS = Set.of(
@@ -99,7 +99,7 @@ public final class BusinessEventFunnelQuery {
             }
         }
         Duration window = parseWindow(query.window());
-        boolean includeEnd = businessStartUsers || "BUS-017".equals(query.metricId());
+        boolean includeEnd = businessStartUsers || Set.of("BUS-002", "BUS-003", "BUS-022", "BUS-023", "BUS-017", "BUS-018").contains(query.metricId());
         List<Instant> times = evaluationTimes(query.from(), query.to(), window, includeEnd);
         boolean selectedPeriodMetric = usesSelectedPeriod(query.metricId());
         List<ObservedPoint> observed = new ArrayList<>();
@@ -217,8 +217,7 @@ public final class BusinessEventFunnelQuery {
             case "BUS-007" -> countIfPresent(
                     evaluationTime, countType(inWindow, "mbank_suggestion_click"), inWindow);
             case "BUS-008" -> suggestionClickRate(evaluationTime, inWindow);
-            case "BUS-002" -> turnOutcomeCount(evaluationTime, inWindow, true);
-            case "BUS-003" -> turnOutcomeRate(evaluationTime, inWindow);
+            case "BUS-002", "BUS-003", "BUS-022", "BUS-023" -> turnOutcomePoint(metricId, evaluationTime, inWindow);
             case "BUS-017" -> resultCardClickRate(evaluationTime, inWindow);
             case "BUS-009" -> businessStartUserCount(evaluationTime, inWindow);
             case "BUS-018" -> businessStartCount(evaluationTime, inWindow);
@@ -577,40 +576,35 @@ public final class BusinessEventFunnelQuery {
         return ratio(timestamp, clicks, exposures.size());
     }
 
-    private static List<MetricPoint> turnOutcomeCount(
-            Instant timestamp, List<BusinessEvent> inWindow, boolean fallbackOrChitchat) {
-        Map<String, BusinessEvent> outcomes = latestTurnOutcomes(inWindow);
-        if (outcomes.isEmpty()) {
-            return List.of();
-        }
-        long count = outcomes.values().stream()
-                .filter(event -> !fallbackOrChitchat || isFallbackOrChitchat(event.getResult()))
-                .count();
-        return List.of(point(timestamp, count, Map.of()));
-    }
+    public record AnswerOutcomes(long total, long fallback, long chitchat) {}
 
-    private static List<MetricPoint> turnOutcomeRate(
-            Instant timestamp, List<BusinessEvent> inWindow) {
-        Map<String, BusinessEvent> outcomes = latestTurnOutcomes(inWindow);
-        if (outcomes.isEmpty()) {
-            return List.of();
-        }
-        long numerator = outcomes.values().stream()
-                .filter(event -> isFallbackOrChitchat(event.getResult()))
-                .count();
-        return ratio(timestamp, numerator, outcomes.size());
-    }
-
-    private static Map<String, BusinessEvent> latestTurnOutcomes(List<BusinessEvent> events) {
-        Map<String, BusinessEvent> latest = new LinkedHashMap<>();
-        events.stream()
-                .filter(BusinessEventFunnelQuery::isBusinessTurnOutcome)
+    public static AnswerOutcomes answerOutcomes(List<BusinessEvent> events) {
+        record Turn(String system, String producer, String session, String id) {}
+        Map<Turn, String> latest = new LinkedHashMap<>();
+        events.stream().filter(BusinessEventFunnelQuery::isBusinessTurnOutcome)
                 .filter(event -> isTerminalTurnResult(event.getResult()))
-                .sorted(Comparator.comparing(
-                        BusinessEvent::getCreatedAt,
-                        Comparator.nullsFirst(Comparator.naturalOrder())))
-                .forEach(event -> latest.put(eventIdentity(event), event));
-        return latest;
+                .sorted(Comparator.comparing(BusinessEvent::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .forEach(event -> {
+                    String id = event.getTurnId();
+                    if (id == null || id.isBlank()) return;
+                    latest.put(new Turn(event.getSystemKey(), event.getProducer(), event.getSessionId(), id.trim()),
+                            event.getResult().strip().toLowerCase(Locale.ROOT));
+                });
+        // Legacy combined labels cannot be assigned to either numerator.
+        if (latest.isEmpty() || latest.containsValue("fallback_or_chitchat")) return null;
+        return new AnswerOutcomes(latest.size(), latest.values().stream().filter("fallback"::equals).count(),
+                latest.values().stream().filter("chitchat"::equals).count());
+    }
+
+    private static List<MetricPoint> turnOutcomePoint(String metricId, Instant timestamp, List<BusinessEvent> events) {
+        AnswerOutcomes outcomes = answerOutcomes(events);
+        if (outcomes == null) return List.of();
+        long count = switch (metricId) {
+            case "BUS-002", "BUS-003" -> outcomes.fallback();
+            default -> outcomes.chitchat();
+        };
+        return metricId.equals("BUS-003") || metricId.equals("BUS-023")
+                ? ratio(timestamp, count, outcomes.total()) : List.of(point(timestamp, count, Map.of()));
     }
 
     private static boolean isTerminalTurnResult(String result) {
@@ -621,16 +615,6 @@ public final class BusinessEventFunnelQuery {
         return normalized.equals("completed")
                 || normalized.equals("normal")
                 || normalized.equals("fallback")
-                || normalized.equals("chitchat")
-                || normalized.equals("fallback_or_chitchat");
-    }
-
-    private static boolean isFallbackOrChitchat(String result) {
-        if (result == null) {
-            return false;
-        }
-        String normalized = result.trim().toLowerCase(Locale.ROOT);
-        return normalized.equals("fallback")
                 || normalized.equals("chitchat")
                 || normalized.equals("fallback_or_chitchat");
     }
@@ -703,7 +687,7 @@ public final class BusinessEventFunnelQuery {
             case "USG-015" ->
                     Set.of("mbank_session_start", "mbank_session_complete",
                             "mbank_turn_client_timing", "mbank_session_interrupted");
-            case "BUS-002", "BUS-003" ->
+            case "BUS-002", "BUS-003", "BUS-022", "BUS-023" ->
                     Set.of("mbank_turn_outcome");
             case "BUS-007", "BUS-008" ->
                     Set.of("mbank_suggestion_click", "mbank_suggestion_impression");

@@ -1116,25 +1116,31 @@ groups:
           window: 5m
           statistic: value
           instrument: derived
-      # REL-018 模型调用错误率 = 返回错误或空回答的调用数 / 调用开始数
+      # REL-018 scrape-based diagnostic only. The platform derives the governed
+      # value from timed OTLP facts. Require a left-hand sample for every active
+      # raw series because increase() omits a first nonzero scrape.
+      - record: workbuddy:llm_call_started:rate_window_5m
+        expr: |
+          sum by (application, system_key, model_kind, invocation_scene) (increase(workbuddy_llm_call_started_total[5m]))
+          unless
+          sum by (application, system_key, model_kind, invocation_scene) (
+            present_over_time(workbuddy_llm_call_started_total[5m])
+            unless workbuddy_llm_call_started_total offset 5m
+          )
+      - record: workbuddy:llm_call_failed:rate_window_5m
+        expr: |
+          sum by (application, system_key, model_kind, invocation_scene) (increase(workbuddy_llm_call_failed_total[5m]))
+          unless
+          sum by (application, system_key, model_kind, invocation_scene) (
+            present_over_time(workbuddy_llm_call_failed_total[5m])
+            unless workbuddy_llm_call_failed_total offset 5m
+          )
       - record: workbuddy:metric:window_value
         expr: |
-          label_replace(
-            (
-              sum without (__name__, job, instance, model, error_type, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                increase(workbuddy_llm_call_failed_total[5m])
-              )
-              or
-              0 * sum without (__name__, job, instance, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-                increase(workbuddy_llm_call_started_total[5m])
-              )
-            )
-            /
-            sum without (__name__, job, instance, model, service_name, service_version, deployment_environment_name, otel_scope_name, otel_scope_version, otel_scope_schema_url, exported_job) (
-              increase(workbuddy_llm_call_started_total[5m])
-            ),
-            "metric_id", "REL-018", "application", ".*"
-          )
+          (
+            workbuddy:llm_call_failed:rate_window_5m
+            / (workbuddy:llm_call_started:rate_window_5m > 0)
+          ) <= 1
         labels:
           metric_id: REL-018
           window: 5m

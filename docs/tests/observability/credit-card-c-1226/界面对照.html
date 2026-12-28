@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>信用卡助手 · 两套手机界面对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f8;color:#112c40;font:15px/1.66 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1100px;margin:auto;padding:24px}header{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}small{font-weight:650;letter-spacing:.08em;color:#216459}h1{font-size:26px;margin:0}p{margin:6px 0 16px}nav{display:flex;flex-wrap:wrap;gap:6px}button{cursor:pointer;border:1px solid #d3dde7;color:#21445b;background:white;border-radius:8px;padding:7px 14px;font:inherit}button[aria-pressed=true]{background:#124c52;color:white}section{display:grid;grid-template-columns:1fr 1fr minmax(225px,.83fr);gap:16px;margin:18px 0}figure,aside{margin:0;background:white;border-radius:14px;overflow:hidden;box-shadow:0 1px 4px #23374913}figure{align-self:start}figcaption{padding:10px 12px;font-weight:650}figcaption span{color:#627889;font-size:12px;font-weight:400;display:block}img{display:block;width:100%;height:auto}aside{padding:18px;align-self:start}h2{font-size:17px;margin:0 0 5px}aside p{margin:0 0 15px}hr{border:0;border-top:1px solid #dbe1e5;margin:14px 0}footer{font-size:13px;color:#536878}a{color:#16575c}#rec{border-left:3px solid #168576;padding-left:10px} @media(max-width:820px){section{grid-template-columns:1fr 1fr;gap:8px}aside{grid-column:1/-1}main{padding:12px}figcaption{font-size:13px;padding:8px}button{padding:5px 9px;font-size:14px}}
+</style>
+<main><header><small>CC-C &nbsp; / &nbsp; 2026.12.26</small><h1>信用卡助手 · 两套手机界面对照</h1></header>
+<p>在惠享生活原仓增加可选观测，默认保留原直连。独立 U 版仅供参考。点击截图可查看原图。</p>
+<nav aria-label="比较场景"></nav>
+<section>
+<figure><figcaption>惠享生活 <span>同事版 · 合成 SSE 回放</span></figcaption><a target="_blank" rel="noopener"><img alt="惠享生活实测页面"></a></figure>
+<figure><figcaption>信用卡助手 <span>独立 U 版 · 离线网关</span></figcaption><a target="_blank" rel="noopener"><img alt="信用卡助手实测页面"></a></figure>
+<aside aria-live="polite"><h2 id="title"></h2><p id="note"></p><h2>建议保留与调整</h2><p id="rec"></p><hr><footer id="size"></footer><footer>两套生产构建，人工合成数据。比较正常流程与页面，不代表真实服务接通。未执行支付、核销、报名或兑换。</footer></aside>
+</section><footer>源码基线　mobile-ai-life-bank-webapp @ ad616d4　·　credit-card-agent-demo-ui @ 4f88dd0　·　<a href="evidence/requests.json">浏览器请求字段记录</a></footer></main>
+<script>
+const scenes=[
+['home','首页','左侧四个常用问题一眼可扫完，留白较多。右侧七个入口覆盖验收路径，标题、技术标识和离线提示占据了较多空间。','四个主入口加“更多示例”。首屏写明信用卡和运行模式，诊断信息按需展开。'],
+['deal','本地优惠','左侧能同时读到门店、距离、原价、现价和券，文字略密。右侧突出券名与门店，信息量偏少。','保留专用券卡。明确详情入口，真实优惠和本地演示商品分开。'],
+['marketing','营销活动','左侧有类型和摘要，长标题截断。右侧为统一名称列表。','首屏允许两行标题，详情承接完整规则。只记录真实可见与详情打开。'],
+['detail','活动详情','左侧从“去参加”进入，右侧由“查看详情”进入。两侧均仅打开弹层。','保留底部弹层，将只读入口写成“查看详情”。模拟参与不计真实转化。'],
+['rights','卡权益','提问和示例权益不同。左侧突出使用入口，右侧对多条权益与剩余次数的表达更清楚。','沿用左侧分类和详情，吸收右侧的多行名称与次数展示。'],
+['points','积分商城','相同两件商品。左侧横向卡片突出积分，右侧保留名称、数量与只读详情。','保留商品图卡，横滑曝光按单卡计算，保留独立余额与体重计入口。'],
+['narrow','窄屏首页','左侧利用可用宽度，右侧套用手机外框后内容区更窄，系统名称和输入占位出现截断。','真机弱化外框，缩短输入提示，复核底部输入区和浮层。']
+];const nav=document.querySelector('nav');function show(i){let [id,title,note,rec]=scenes[i];for(let [k,el] of [...document.querySelectorAll('figure a')].entries()){el.href=el.firstChild.src='evidence/'+(k?'old':'new')+'-'+id+'.png'}for(const [key,val] of Object.entries({title,note,rec,size:(id==='narrow'?'390 × 844':'480 × 914')+' · Chromium 浏览器截图'}))document.getElementById(key).textContent=val;[...nav.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))}
+scenes.forEach((r,i)=>{let btn=document.createElement('button');btn.textContent=r[1];btn.onclick=()=>show(i);nav.append(btn)});show(0)
+</script></html>

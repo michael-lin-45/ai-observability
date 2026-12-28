@@ -200,13 +200,10 @@ public class InsightSnapshotCache {
                     hitCount.incrementAndGet();
                     return new Outcome(ready, true, false);
                 }
-                if (!existing.future().isDone()) {
-                    // ★ 并发合并：同一个键上已经有线程在算，等它的结果，不另起一次全目录扫描
-                    mergedCount.incrementAndGet();
-                    return new Outcome(await(existing), false, true);
+                if (ready != null) {
+                    drop(key, existing);
+                    existing = null;
                 }
-                // 已完成但已过期：移除后重算。用 (key, entry) 两参 remove，避免把别人刚发布的新条目删掉
-                drop(key, existing);
             }
             if (logicalKey != null && maxStaleAge != null && !maxStaleAge.isNegative() && !maxStaleAge.isZero()) {
                 Entry stale = latestByLogicalKey.get(logicalKey);
@@ -216,7 +213,7 @@ public class InsightSnapshotCache {
                     if (staleSnapshot != null && storedAt != null
                             && Duration.between(storedAt, clock.instant()).compareTo(maxStaleAge) < 0) {
                         Entry candidate = new Entry(effectiveTtl);
-                        if (entries.putIfAbsent(key, candidate) == null) {
+                        if (existing == null && entries.putIfAbsent(key, candidate) == null) {
                             swrExecutor.submit(() -> {
                                 try {
                                     compute(key, logicalKey, candidate, loader);
@@ -229,6 +226,12 @@ public class InsightSnapshotCache {
                         return new Outcome(staleSnapshot, true, false);
                     }
                 }
+            }
+            // A refresh already in flight must not block another viewer who can
+            // reuse the same authorized previous window. Cold misses still merge.
+            if (existing != null) {
+                mergedCount.incrementAndGet();
+                return new Outcome(await(existing), false, true);
             }
             Entry candidate = new Entry(effectiveTtl);
             if (entries.putIfAbsent(key, candidate) == null) {

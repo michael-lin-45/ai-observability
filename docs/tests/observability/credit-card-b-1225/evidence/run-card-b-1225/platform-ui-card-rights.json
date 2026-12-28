@@ -1,0 +1,154 @@
+{
+  "startedAt": "2026-12-25T16:35:31.226Z",
+  "viewports": {
+    "1536x960": {
+      "subflow": {
+        "traceId": "71403b953e1aeda40fb44d6c0b805e6e",
+        "triggerCount": 2,
+        "drilled": true,
+        "returned": true,
+        "modes": {
+          "compact": true,
+          "full": true,
+          "business": true
+        },
+        "exportMenuOpened": true,
+        "triggerText": "",
+        "crumbsCountAfterDrill": 2,
+        "childDefVersion": "rev 1 · ee6303bb"
+      },
+      "auxTrace": {
+        "traceId": "6142f478d9ab6a88df5d1e98f616013b",
+        "auxSectionVisible": false
+      },
+      "insightsPerf": {
+        "defaultGenAttr": "1",
+        "tabs": {
+          "aux": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          },
+          "embedding": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          },
+          "recommendation": {
+            "badge": "已采集调用",
+            "hasEmpty": true,
+            "hasTable": false
+          },
+          "all": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          }
+        }
+      },
+      "insightsToken": {
+        "panelVisible": true,
+        "scopeBadge": "已采集调用",
+        "hybridNullNote": "跨类型混合总 Token：未合并（不与正文 LLM 混算总 Token）",
+        "hasTable": true
+      },
+      "auxApiCalls": [
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:30:00Z&to=2026-12-25T16:30:00Z&modelKind=ALL",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:30:00Z&to=2026-12-25T16:30:00Z&modelKind=EMBEDDING",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:30:00Z&to=2026-12-25T16:30:00Z&modelKind=RECOMMENDATION",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:30:00Z&to=2026-12-25T16:30:00Z&modelKind=ALL",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        }
+      ]
+    },
+    "1150x900": {
+      "subflow": {
+        "traceId": "71403b953e1aeda40fb44d6c0b805e6e",
+        "triggerCount": 2,
+        "drilled": true,
+        "returned": true,
+        "modes": {
+          "compact": true,
+          "full": true,
+          "business": true
+        },
+        "exportMenuOpened": true,
+        "triggerText": "",
+        "crumbsCountAfterDrill": 2,
+        "childDefVersion": "rev 1 · ee6303bb"
+      },
+      "auxTrace": {
+        "traceId": "6142f478d9ab6a88df5d1e98f616013b",
+        "auxSectionVisible": false
+      },
+      "insightsPerf": {
+        "defaultGenAttr": "1",
+        "tabs": {
+          "aux": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          },
+          "embedding": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          },
+          "recommendation": {
+            "badge": "已采集调用",
+            "hasEmpty": true,
+            "hasTable": false
+          },
+          "all": {
+            "badge": "已采集调用",
+            "hasEmpty": false,
+            "hasTable": true
+          }
+        }
+      },
+      "insightsToken": {
+        "panelVisible": true,
+        "scopeBadge": "已采集调用",
+        "hybridNullNote": "跨类型混合总 Token：未合并（不与正文 LLM 混算总 Token）",
+        "hasTable": true
+      },
+      "auxApiCalls": [
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=EMBEDDING",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=RECOMMENDATION",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        },
+        {
+          "url": "http://127.0.0.1:29605/api/v1/ai/model-calls/summary?from=2026-12-24T16:35:00Z&to=2026-12-25T16:35:00Z&modelKind=ALL",
+          "status": 200
+        }
+      ]
+    }
+  },
+  "finishedAt": "2026-12-25T16:36:12.173Z"
+}

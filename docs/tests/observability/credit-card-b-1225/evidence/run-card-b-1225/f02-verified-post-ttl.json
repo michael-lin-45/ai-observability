@@ -1,0 +1,87 @@
+{
+  "QLT-021": {
+    "metricId": "QLT-021",
+    "status": "FRESH",
+    "source": "answer-feedback",
+    "unit": null,
+    "reason": null,
+    "pointCount": 1,
+    "totalRawPoints": 1,
+    "points": [
+      {
+        "timestamp": "2026-12-25T16:35:00Z",
+        "value": 1.0,
+        "tags": {}
+      }
+    ]
+  },
+  "QLT-022": {
+    "metricId": "QLT-022",
+    "status": "FRESH",
+    "source": "answer-feedback",
+    "unit": null,
+    "reason": null,
+    "pointCount": 1,
+    "totalRawPoints": 1,
+    "points": [
+      {
+        "timestamp": "2026-12-25T16:35:00Z",
+        "value": 2.0,
+        "tags": {}
+      }
+    ]
+  },
+  "QLT-023": {
+    "metricId": "QLT-023",
+    "status": "FRESH",
+    "source": "answer-feedback",
+    "unit": null,
+    "reason": null,
+    "pointCount": 1,
+    "totalRawPoints": 1,
+    "points": [
+      {
+        "timestamp": "2026-12-25T16:35:00Z",
+        "value": 0.3,
+        "count": 10.0,
+        "tags": {}
+      }
+    ]
+  },
+  "QLT-031": {
+    "metricId": "QLT-031",
+    "status": "FRESH",
+    "source": "answer-feedback",
+    "unit": null,
+    "reason": null,
+    "pointCount": 1,
+    "totalRawPoints": 1,
+    "points": [
+      {
+        "timestamp": "2026-12-25T16:35:00Z",
+        "value": 0.3333333333333333,
+        "count": 3.0,
+        "sum": 1.0,
+        "tags": {}
+      }
+    ]
+  },
+  "BUS-017": {
+    "metricId": "BUS-017",
+    "status": "FRESH",
+    "source": "business-event",
+    "unit": null,
+    "reason": null,
+    "pointCount": 1,
+    "totalRawPoints": 1,
+    "points": [
+      {
+        "timestamp": "2026-12-25T16:35:00Z",
+        "value": 0.1111111111111111,
+        "count": 18.0,
+        "sum": 2.0,
+        "tags": {}
+      }
+    ]
+  }
+}

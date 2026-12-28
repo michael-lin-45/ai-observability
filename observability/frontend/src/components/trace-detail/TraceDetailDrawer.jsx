@@ -1,6 +1,7 @@
 import { useI18n } from '../../i18n/I18nProvider';
 import { difySourceStatus } from '../../utils/difyPresentation';
 import { phrase } from '../../i18n/phrases';
+import useObsDisplayOption from '../../hooks/useObsDisplayOption';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
 import {
@@ -12,7 +13,6 @@ import { getObsRedactUserData } from '../../lib/obsSettings';
 import { openTraceLogs } from '../../utils/nav';
 import { useOptionalAuth } from '../../security/AuthContext';
 import { hasPermissions } from '../../security/permissionModel';
-import ModelTokenSplit from '../ModelTokenSplit';
 import { TVD_KIND_GROUPS, tvdKindKeys, tvdKindMeta, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel, spanMatchesSearch } from './WaterfallView';
 import GraphRunView, { GRAPH_ZOOM_DEFAULT } from './GraphRunView';
@@ -60,7 +60,7 @@ function loadLayout() {
 
 export default function TraceDetailDrawer({
   trace, traces, visible, onClose, onNavigate,
-  navCanPrev, navCanNext, onNavigateAdjacent, graphExportAccess,
+  navCanPrev, navCanNext, onNavigateAdjacent, graphExportAccess, navigating = false,
 }) {
   const { locale } = useI18n();
   const auth = useOptionalAuth();
@@ -74,6 +74,7 @@ export default function TraceDetailDrawer({
   const [fetchedGraphDefs, setFetchedGraphDefs] = useState({});
   const inFlightDefKeysRef = useRef(new Set());
   const activeDefTraceIdRef = useRef(null);
+  const showDiagnostics = useObsDisplayOption('showDiagnostics');
   const tvd = useMemo(
     () => (trace ? buildTvdTrace(trace, { redactUserData, graphDefinitions: fetchedGraphDefs }) : null),
     [trace, redactUserData, fetchedGraphDefs, locale],
@@ -98,8 +99,7 @@ export default function TraceDetailDrawer({
   const graphColorMode = 'status';
   // 运行视图设置（11-开发设计 §13）：GraphRunView 随 TAB 切换卸载，状态由抽屉持有 → 单次详情会话内切 TAB 不丢
   const [callMode, setCallMode] = useState('business');
-  const [graphExpandAtomic, setGraphExpandAtomic] = useState(true); // P2-1，默认开
-  const [graphExecutedOnly, setGraphExecutedOnly] = useState(true); // 默认仅看已执行节点，与结构树对齐
+  const [graphExecutedOnly, setGraphExecutedOnly] = useState(false); // 默认显示完整业务定义
   const [graphZoom, setGraphZoom] = useState(GRAPH_ZOOM_DEFAULT);
   const [graphUserZoomed, setGraphUserZoomed] = useState(false);
   const handleGraphZoom = useCallback((next, user) => {
@@ -107,6 +107,7 @@ export default function TraceDetailDrawer({
     setGraphZoom(next);
   }, []);
   // P0-4 业务步骤过滤（隐藏 HTTP/DB 系统噪声）
+  const [gatewayDetails, setGatewayDetails] = useState(false);
   const [businessFilterOn, setBusinessFilterOn] = useState(true);
   // C-2 循环组默认折叠（保存展开的 grp key）
   const [loopExpanded, setLoopExpanded] = useState(new Set());
@@ -208,6 +209,7 @@ export default function TraceDetailDrawer({
     setLocateNote(requestedSpan && !hasRequestedSpan ? '此 Trace 未采集所请求的 Span' : '');
     setView(nextView);
     setSelectedId(nextSel);
+    setGatewayDetails(tvd.byId.get(requestedSpan)?.type === 'gateway');
     setActiveTab(tvd.difyWorkflow ? 'mt' : 'in');
     setCurRound(0);
     setExpanded(new Set(tvd.spans.filter((sp) => sp.children.length > 0).map((sp) => sp.id)));
@@ -223,9 +225,8 @@ export default function TraceDetailDrawer({
     setLoopExpanded(new Set());
     setAuxPanelOpen(false);
     // 运行视图设置恢复默认（会话边界：换 trace / 重开抽屉；切 TAB 不在此列）
-    setGraphExpandAtomic(true);
     setCallMode('business');
-    setGraphExecutedOnly(true);
+    setGraphExecutedOnly(false);
     setGraphZoom(GRAPH_ZOOM_DEFAULT);
     setGraphUserZoomed(false);
     // 焦点落关闭按钮（§7.2 无障碍）
@@ -335,7 +336,7 @@ export default function TraceDetailDrawer({
         });
     });
     return undefined;
-  }, [visible, tvd?.traceId, missingDefSignature]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, tvd?.traceId, missingDefSignature, fetchedGraphDefs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const collectedIndex = useMemo(() => {
     const map = new Map();
@@ -443,8 +444,8 @@ export default function TraceDetailDrawer({
   // 行隐藏集合（对象筛选 + 业务步骤过滤；demo kind-hidden 逐行语义）
   const hiddenSet = useMemo(() => {
     if (!tvd) return new Set();
-    return computeKindHidden(tvd, kindFilter || new Set(tvdKindKeys(tvd.difyWorkflow)), businessFilterOn);
-  }, [tvd, kindFilter, businessFilterOn]);
+    return computeKindHidden(tvd, kindFilter || new Set(tvdKindKeys(tvd.difyWorkflow)), businessFilterOn, gatewayDetails);
+  }, [tvd, kindFilter, businessFilterOn, gatewayDetails]);
 
   // 灰显分层（demo applyDim）：仅看错误=dim；关键路径/搜索=half
   const { dim: dimSet, half: halfSet } = useMemo(() => {
@@ -559,6 +560,9 @@ export default function TraceDetailDrawer({
     }
     setLocateNote('');
     setView('wf');
+    const target = tvd.byId.get(selectedId);
+    if (target?.type === 'gateway') setGatewayDetails(true);
+    if (target?.type === 'http' || target?.type === 'db') setBusinessFilterOn(false);
     // 展开祖先链
     setExpanded((prev) => {
       const next = new Set(prev || []);
@@ -631,12 +635,12 @@ export default function TraceDetailDrawer({
   };
 
   /* ── hover 弹卡（§4.7）：300ms 延迟 + 位置钳位 ── */
-  const onHoverSpan = (span, ev) => {
+  const onHoverSpan = (span, ev, foldedExits = null) => {
     clearTimeout(hoverTimer.current);
     if (!span) { setHover(null); return; }
     const x = ev.clientX;
     const y = ev.clientY;
-    hoverTimer.current = setTimeout(() => setHover({ span, x, y }), 300);
+    hoverTimer.current = setTimeout(() => setHover({ span, x, y, foldedExits }), 300);
   };
 
   /* ── ESC 分层关闭（§7.2）：菜单 → hover 弹卡 → readmodal → 抽屉 ── */
@@ -801,6 +805,7 @@ export default function TraceDetailDrawer({
       aria-labelledby="tvd-dialog-title"
       className={`${compact ? 'compact ' : ''}${view === 'graph' ? 'graph-mode' : ''}${inspectorSpan && view === 'graph' ? ' detail-preset' : ''}${preset === 'lean' ? ' tree-only' : ''}`.trim()}
       style={{ '--tvd-pane': `${pane}%` }}
+      aria-busy={navigating}
       data-testid="trace-drawer"
       tabIndex={-1}
       onKeyDown={(e) => {
@@ -850,7 +855,7 @@ export default function TraceDetailDrawer({
           </span>
         )}
         {trace.telemetryCompleteness === 'PARTIAL' && <span className="tvd-chip warn" data-testid="tvd-completeness">{phrase('部分链路：缺少 {0} 个父Span', [trace.missingParentCount || 0])}</span>}
-        <ModelTokenSplit scope="trace" value={trace.modelTokenSplit} />
+        {navigating && <span className="tvd-chip" role="status">{phrase('链路详情加载中')}</span>}
         <div className="tvd-stats" id="tvd-stats" aria-label={phrase('Trace 核心指标')}>
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
@@ -878,7 +883,7 @@ export default function TraceDetailDrawer({
             </span>
           )}
         </div>
-        {tvd.totalDurationMs != null && tvd.e2eFirstMs != null && tvd.e2eFirstMs > tvd.totalDurationMs && (
+        {trace.durationReason !== 'BUSINESS_ENVELOPE' && tvd.totalDurationMs != null && tvd.e2eFirstMs != null && tvd.e2eFirstMs > tvd.totalDurationMs && (
           <span className="tvd-chip warn" data-testid="tvd-timing-interval-mismatch">{phrase('首响超过时长区间，计时口径待核')}</span>
         )}
         <div className="tvd-head-actions">
@@ -1054,7 +1059,7 @@ export default function TraceDetailDrawer({
       </div>
 
       {/* ── 辅助模型调用（独立于正文 LLM，仅在有记录时渲染） ── */}
-      {auxCalls.length > 0 && (
+      {showDiagnostics && auxCalls.length > 0 && (
         <section className="tvd-aux-section" data-testid="tvd-aux-section" aria-label={phrase('辅助模型调用')}>
           <div className="tvd-aux-head">
             <button
@@ -1210,7 +1215,12 @@ export default function TraceDetailDrawer({
               onCollapseAll={collapseAllToggle}
               onHoverSpan={onHoverSpan}
               businessFilterOn={businessFilterOn}
-              onToggleBusinessFilter={() => setBusinessFilterOn((v) => !v)}
+              gatewayDetails={gatewayDetails}
+              onToggleGateway={() => setGatewayDetails(value => !value)}
+              onToggleBusinessFilter={() => {
+                setGatewayDetails(false);
+                setBusinessFilterOn(value => !value);
+              }}
             />
           ) : (
             <GraphRunView
@@ -1227,8 +1237,6 @@ export default function TraceDetailDrawer({
               onRestoredViewport={handleRestoredViewport}
               onHoverSpan={onHoverSpan}
               graphColorMode={graphColorMode}
-              expandAtomic={graphExpandAtomic}
-              onToggleExpandAtomic={() => setGraphExpandAtomic((v) => !v)}
               executedOnly={graphExecutedOnly}
               onToggleExecutedOnly={() => setGraphExecutedOnly((v) => !v)}
               zoom={graphZoom}
@@ -1273,7 +1281,7 @@ export default function TraceDetailDrawer({
           style={{
             display: 'block',
             left: Math.min(hover.x + 14, (window.innerWidth || 1200) - 330),
-            top: Math.min(hover.y + 12, (window.innerHeight || 800) - 140),
+            top: Math.min(hover.y + 12, (window.innerHeight || 800) - (hover.foldedExits?.length ? 182 : 140)),
           }}
         >
           <h4>
@@ -1285,6 +1293,12 @@ export default function TraceDetailDrawer({
           </h4>
           <div className="tvd-orow"><span>{phrase('起点')}</span><span>{hoverModel.start}</span></div>
           <div className="tvd-orow"><span>{phrase('时长')}</span><span>{hoverModel.dur}{hoverModel.e2ePct ? phrase(' · 占 E2E 首响 {0}', [hoverModel.e2ePct]) : ''}</span></div>
+          {hover.foldedExits?.length > 0 && (
+            <div className="tvd-orow">
+              <span>{phrase('可达未触发出口')}</span>
+              <span style={{ overflowWrap: 'anywhere' }}>{hover.foldedExits.join('、')}</span>
+            </div>
+          )}
           {hoverModel.tokens && <div className="tvd-orow"><span>Tokens</span><span>{hoverModel.tokens}{hoverModel.cache ? phrase(' · 缓存 {0}', [hoverModel.cache]) : ''}</span></div>}
           {hoverModel.model && <div className="tvd-orow"><span>{phrase('模型')}</span><span>{hoverModel.model}</span></div>}
           {hoverModel.stream && hoverModel.ttft != null && (

@@ -1,3 +1,4 @@
+import InsightLatencyPanels from '../../components/InsightLatencyPanels';
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -684,6 +685,8 @@ test('独立配对样本仅进入配对面板，保持通用模型选择并区�
   expect(within(topSelector).getAllByRole('option').map(option => option.value)).toEqual(['', 'qwen3-14b']);
   const summary = screen.getByTestId('insight-perf-dimension-summary');
   expect(summary).toHaveTextContent('13');
+  expect(summary.querySelectorAll('dt')).toHaveLength(3);
+  expect(summary).not.toHaveTextContent('Token');
   const panel = screen.getByTestId('perf-latency-panels');
   const timing = within(panel);
   const first = timing.getByRole('row', { name: /system-a\/provider\/timing-only/ });
@@ -700,6 +703,8 @@ test('独立配对样本仅进入配对面板，保持通用模型选择并区�
   expect(timing.queryByText('system-a/provider/timing-only')).not.toBeInTheDocument();
   expect(timing.getByText('所选时段暂无可配对的流式样本')).toBeInTheDocument();
   expect(summary).toHaveTextContent('13');
+  expect(summary.querySelectorAll('dt')).toHaveLength(3);
+  expect(summary).not.toHaveTextContent('Token');
 });
 
 test.each([
@@ -756,4 +761,12 @@ test('配对面板按选定的完整模型名称过滤独立样本', async () =>
   expect(timing.getAllByText('system-a/vendor/shared').length).toBeGreaterThan(0);
   expect(timing.getAllByText('system-b/vendor/shared').length).toBeGreaterThan(0);
   expect(timing.queryByText('system-a/shared')).not.toBeInTheDocument();
+});
+
+test('有首文本但没有有效输出用量时仅显示 TTFT，不能补造 TPOT', () => {
+  render(<InsightLatencyPanels dimension="agent" performance={{ rows: [
+    { agent: 'system-a/stream', streamTtftSamples: 2, streamTtftP50: 225, pairedSamples: 0 },
+  ] }} />);
+  expect(screen.getByText('225 ms')).toBeInTheDocument();
+  expect(screen.getByText('所选时段暂无可配对的流式样本')).toBeInTheDocument();
 });

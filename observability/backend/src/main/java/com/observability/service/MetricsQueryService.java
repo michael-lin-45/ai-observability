@@ -293,9 +293,9 @@ public class MetricsQueryService {
         // First positive scrape is a baseline for question counters. Scraped five-minute
         // gauge maxima also need not be the instantaneous in-flight count. Prefer the
         // scoped persisted input when available; retain the hot route for other producers.
-        // For first-visible latency the initial scrape can also omit a full timer sample.
+        // For first-visible and vector latency the initial scrape can omit a full timer sample.
         if (("USG-003".equals(query.metricId()) || "RUN-017".equals(query.metricId())
-                || "RUN-003".equals(query.metricId()))
+                || "RUN-003".equals(query.metricId()) || "RUN-006".equals(query.metricId()))
                 && query.hasResolvedSystemScope() && query.readableSystemKeys().size() == 1 && sqlMetricQueryPort != null
                 && "5m".equals(query.window()) && "prometheus".equalsIgnoreCase(governedQuerySource)) {
             MetricQueryResult facts = sqlMetricQueryPort.query(query);
@@ -388,6 +388,13 @@ public class MetricsQueryService {
             if (projected != null) {
                 return projected;
             }
+        }
+        if ("REL-018".equals(query.metricId())) {
+            // Scrapes cannot distinguish a pre-existing cumulative total from the first
+            // failure in this window. Use the same paired OTLP facts in every query mode.
+            return recordingRuleDerivedQuery == null
+                    ? MetricQueryResult.noData(query, "sql-derived:private-raw")
+                    : recordingRuleDerivedQuery.evaluate(query, source -> queryLlmLifecycle(source.metricId(), source));
         }
         if ("AGT-018".equals(query.metricId())) {
             // A terminal-only hot series cannot establish the started population.
@@ -515,9 +522,9 @@ public class MetricsQueryService {
         try {
             return sqlMetricQueryPort.query(query);
         } catch (RuntimeException exception) {
-            log.debug("[MetricsQuery] LLM lifecycle raw-fact query failed errorType={}",
+            log.debug("[MetricsQuery] private lifecycle raw-fact query failed errorType={}",
                     exception.getClass().getSimpleName());
-            return MetricQueryResult.noData(query, "sql-private-raw");
+            return MetricQueryResult.empty(query, MetricDataStatus.UNAVAILABLE, "sql-private-raw");
         }
     }
 

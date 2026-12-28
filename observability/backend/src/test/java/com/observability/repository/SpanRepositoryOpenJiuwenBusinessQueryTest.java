@@ -29,6 +29,20 @@ class SpanRepositoryOpenJiuwenBusinessQueryTest {
     private static final List<String> GRANTED_SYSTEMS = List.of("openjiuwen-java");
 
     @Test
+    void analyticsOmitsPayloadsAndPreservesModelAttributes() {
+        SpanEntity model = span("analytics", "s1", "chat", "{\"ai.token.total\":42}");
+        model.setIoPromptMasked("input");
+        model.setGraphNodeOutput("output");
+        repository.saveAndFlush(model);
+        var rows = repository.findModelAnalyticsSpans(GRANTED_SYSTEMS, START.minusSeconds(60), START.plusSeconds(60));
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).getAttributes()).isEqualTo(model.getAttributes());
+        assertThat(rows.get(0).getIoPromptMasked()).isNull();
+        assertThat(rows.get(0).getGraphNodeOutput()).isNull();
+        assertThat(repository.findModelAnalyticsSpans(List.of("other"), START.minusSeconds(60), START.plusSeconds(60))).isEmpty();
+    }
+
+    @Test
     void persistenceDerivesCandidateFromStoredValuesAndRecomputesWhenSemanticsChange() {
         SpanEntity business=repository.saveAndFlush(span("projection-business", "s1", "opaque", "{\"ai.span.kind\":\"RAG\"}"));
         SpanEntity noise=repository.saveAndFlush(span("projection-noise", "s2", "scheduler", "{}"));

@@ -1,0 +1,399 @@
+{
+  "f4afa9d1313e78fc255a9cc514d5c3dd": {
+    "traceStartUtc": "2026-12-27T03:40:33.378000+00:00",
+    "durationMs": 3831,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 1738,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1525.8678",
+      "1332.3951"
+    ],
+    "llmSpans": 2,
+    "withPrompt": 2,
+    "withResponse": 2
+  },
+  "2facdf3134a2b6534c9bdb59dd2b927f": {
+    "traceStartUtc": "2026-12-27T03:40:40.538000+00:00",
+    "durationMs": 7759,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2988,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1379.4226",
+      "1315.8957",
+      "1439.3148"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 0,
+    "withResponse": 0
+  },
+  "9915932ab2e49865b27654068b6103b7": {
+    "traceStartUtc": "2026-12-27T03:40:50.560000+00:00",
+    "durationMs": 8482,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2131,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1677.2561",
+      "1575.796",
+      "1587.7753"
+    ],
+    "llmSpans": 4,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "deaf9426c9099e9a7da00ff028731c6e": {
+    "traceStartUtc": "2026-12-27T03:41:03.027000+00:00",
+    "durationMs": 2916,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2815,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1354.1388"
+    ],
+    "llmSpans": 1,
+    "withPrompt": 0,
+    "withResponse": 0
+  },
+  "c542db0f5e31610e344c6a7beff1ba0e": {
+    "traceStartUtc": "2026-12-27T03:41:09.519000+00:00",
+    "durationMs": 7995,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2862,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1711.3981",
+      "1682.6698",
+      "911.0115"
+    ],
+    "llmSpans": 4,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "f0b4f09b7f04ead6e0d54eb349a9407d": {
+    "traceStartUtc": "2026-12-27T03:41:19.359000+00:00",
+    "durationMs": 321,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 92,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [],
+    "llmSpans": 0,
+    "withPrompt": 0,
+    "withResponse": 0
+  },
+  "cd2092f61e17cc3ff8e4cb83b78b681f": {
+    "traceStartUtc": "2026-12-27T03:39:50.765000+00:00",
+    "durationMs": 11267,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2683,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "2035.6236",
+      "1340.6671",
+      "1778.2265",
+      "1137.8644"
+    ],
+    "llmSpans": 5,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "2581bbd395982fa7a0180e5990632108": {
+    "traceStartUtc": "2026-12-27T03:40:03.438000+00:00",
+    "durationMs": 9809,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2918,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1906.789",
+      "1405.804",
+      "1150.0235"
+    ],
+    "llmSpans": 4,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "b3c61b7412d6a87fe6987191fc2a0ec4": {
+    "traceStartUtc": "2026-12-27T03:40:14.726000+00:00",
+    "durationMs": 8033,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2560,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1706.3491",
+      "1314.1375",
+      "2469.0269"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 0,
+    "withResponse": 0
+  },
+  "07a0ad42f6c57f802f8597dd818ae5cb": {
+    "traceStartUtc": "2026-12-27T03:42:20.417000+00:00",
+    "durationMs": 14027,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 6634,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "3239.1121",
+      "2409.9249"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "659d1838736130b40eeddc7ffd4070a4": {
+    "traceStartUtc": "2026-12-27T03:44:06.615000+00:00",
+    "durationMs": 4792,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 1465,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1159.7765",
+      "3141.0297"
+    ],
+    "llmSpans": 2,
+    "withPrompt": 2,
+    "withResponse": 2
+  },
+  "c0ba46957b8a839eb9a3b3d487c4943e": {
+    "traceStartUtc": "2026-12-27T03:44:14.407000+00:00",
+    "durationMs": 10935,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2681,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1594.5295",
+      "1448.9323",
+      "4908.7903"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 0,
+    "withResponse": 0
+  },
+  "81df50fa0fa2226ac7d38a703d0bc16e": {
+    "traceStartUtc": "2026-12-27T03:44:28.746000+00:00",
+    "durationMs": 8223,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2117,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1611.8772",
+      "1904.5065",
+      "1358.6713"
+    ],
+    "llmSpans": 4,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "e16cab8b400dee084b1afc50e4ed38b1": {
+    "traceStartUtc": "2026-12-27T03:44:40.707000+00:00",
+    "durationMs": 1604,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 1515,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "882.342"
+    ],
+    "llmSpans": 1,
+    "withPrompt": 0,
+    "withResponse": 0
+  },
+  "a891551ec617b27bf3e6f950da6505aa": {
+    "traceStartUtc": "2026-12-27T03:52:56.851000+00:00",
+    "durationMs": 9731,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 4507,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1337.5351",
+      "1395.6752"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "aa6f7f27c7f9ed2854cb19ae7cccbc36": {
+    "traceStartUtc": "2026-12-27T03:53:16.846000+00:00",
+    "durationMs": 8846,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2502,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1315.8246",
+      "1190.2493",
+      "1372.1216",
+      "736.0353"
+    ],
+    "llmSpans": 5,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "cbbb670bb3272ebd469159bb06cef546": {
+    "traceStartUtc": "2026-12-27T03:53:26.970000+00:00",
+    "durationMs": 6358,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2425,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1060.7672",
+      "1435.6844",
+      "573.9885"
+    ],
+    "llmSpans": 4,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "4459d90de40bfc8cc63a3329b703d3a9": {
+    "traceStartUtc": "2026-12-27T03:53:34.860000+00:00",
+    "durationMs": 7064,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2747,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1617.6814",
+      "1297.2037",
+      "1647.8555"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 0,
+    "withResponse": 0
+  },
+  "8f159a6de846982a976d43bd4e8023de": {
+    "traceStartUtc": "2026-12-27T03:41:36.295000+00:00",
+    "durationMs": 7443,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 3099,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1593.1487",
+      "1441.028"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "3548545eae59e1a59d0db760a78e1467": {
+    "traceStartUtc": "2026-12-27T03:41:57.731000+00:00",
+    "durationMs": 9573,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 6232,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1392.3688",
+      "1275.048"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "d957fb5aeede0fdffdf3d213d11b4797": {
+    "traceStartUtc": "2026-12-27T04:04:07.531000+00:00",
+    "durationMs": 5443,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2214,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1959.4783",
+      "2781.7771"
+    ],
+    "llmSpans": 2,
+    "withPrompt": 2,
+    "withResponse": 2
+  },
+  "093ad9dca6f1273ad625697203fb5951": {
+    "traceStartUtc": "2026-12-27T04:04:16.001000+00:00",
+    "durationMs": 13472,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 6233,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "2737.283",
+      "3373.051",
+      "1045.3915"
+    ],
+    "llmSpans": 3,
+    "withPrompt": 3,
+    "withResponse": 3
+  },
+  "5f67d9f158ed7f23e3036256269add8e": {
+    "traceStartUtc": "2026-12-27T04:04:31.663000+00:00",
+    "durationMs": 13573,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 3691,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "3183.0929",
+      "1627.8635",
+      "1908.2808"
+    ],
+    "llmSpans": 4,
+    "withPrompt": 4,
+    "withResponse": 4
+  },
+  "547a72dc71d6563eedd1576ec5161479": {
+    "traceStartUtc": "2026-12-27T04:04:47.639000+00:00",
+    "durationMs": 3682,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 3607,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "1454.8382"
+    ],
+    "llmSpans": 1,
+    "withPrompt": 1,
+    "withResponse": 1
+  },
+  "131074a68c7ff50145d7d57232f13943": {
+    "traceStartUtc": "2026-12-27T04:04:54.145000+00:00",
+    "durationMs": 8900,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 2206,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [
+      "3242.142",
+      "1432.8741",
+      "994.3607"
+    ],
+    "llmSpans": 4,
+    "withPrompt": 4,
+    "withResponse": 4
+  },
+  "fd651615cde44dcc65be54c07574a7ba": {
+    "traceStartUtc": "2026-12-27T04:05:04.793000+00:00",
+    "durationMs": 490,
+    "ack": 1,
+    "emitted": 1,
+    "ttftMs": 243,
+    "modelFirstOutputMs": null,
+    "businessFirstChunkMs": [],
+    "llmSpans": 0,
+    "withPrompt": 0,
+    "withResponse": 0
+  }
+}

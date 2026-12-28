@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   fetchInsightSnapshot: vi.fn(),
@@ -445,6 +446,13 @@ describe('Auxiliary Model Observability — Utils & TVD Mapping (A01/A06)', () =
 describe('Auxiliary Model Observability — TraceDetailDrawer (A06)', () => {
   beforeEach(() => {
     window.location.hash = '';
+    setObsDisplayOptions({ showDiagnostics: true });
+  });
+  afterEach(() => setObsDisplayOptions({}));
+  it('hides the auxiliary strip outside diagnostics', () => {
+    setObsDisplayOptions({});
+    render(<TraceDetailDrawer trace={makeTrace(true)} visible onClose={() => {}} />);
+    expect(screen.queryByTestId('tvd-aux-section')).not.toBeInTheDocument();
   });
 
   it.each([['MEASURED',1],['UNREPORTED',0]])('keeps generation, auxiliary and combined denominators separate (%s)', (state,n) => {
@@ -462,13 +470,11 @@ describe('Auxiliary Model Observability — TraceDetailDrawer (A06)', () => {
     expect(header).toHaveTextContent((3+n)+'/4');
   });
 
-  it('shows control and business tokens independently of auxiliary calls', () => {
+  it('keeps token accounting out of the trace header', () => {
     const trace = {...makeTrace(false), modelTokenSplit:{control:2424, business:638, total:3062}};
     render(<TraceDetailDrawer trace={trace} visible onClose={() => {}} />);
-    const label = screen.getByTestId('trace-token-split');
-    expect(label).toHaveTextContent('3,062');
-    expect(label).toHaveTextContent('2,424');
-    expect(label).toHaveTextContent('638');
+    expect(screen.queryByTestId('trace-token-split')).not.toBeInTheDocument();
+    expect(trace.modelTokenSplit.total).toBe(3062);
   });
 
   it('hides aux section when trace has no auxModelCalls', () => {
@@ -523,7 +529,7 @@ describe('Auxiliary Model Observability — AgentPerfTab & TokenCostTab (A05/A08
     mocks.fetchModelCallsSummary.mockResolvedValue({ data: makeSummary(), meta: { applied_systems: ['demo-sys'], scope_kind: 'SINGLE' } });
   });
 
-  it('AgentPerfTab defaults to GENERATION and does not fetch aux summary until switched', async () => {
+  it('AgentPerfTab uses one dimension row and loads auxiliary calls on demand', async () => {
     render(
       <InsightSnapshotProvider range="24h">
         <AgentPerfTab />
@@ -531,10 +537,16 @@ describe('Auxiliary Model Observability — AgentPerfTab & TokenCostTab (A05/A08
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('perf-model-tab-generation').getAttribute('data-active')).toBe('1');
+      expect(screen.getByTestId('perf-dim-agent').getAttribute('data-active')).toBe('1');
     });
     expect(mocks.fetchModelCallsSummary).not.toHaveBeenCalled();
 
+    for (const key of ['generation', 'embedding', 'rerank', 'recommendation']) {
+      expect(screen.queryByTestId('perf-model-tab-' + key)).toBeNull();
+    }
+    fireEvent.click(screen.getByTestId('perf-model-tab-aux'));
+    await screen.findByTestId('aux-perf-groups-table');
+    expect(screen.queryByTestId('aux-perf-row-generation')).toBeNull();
     // Switch to ALL calls
     fireEvent.click(screen.getByTestId('perf-model-tab-all'));
     await waitFor(() => {

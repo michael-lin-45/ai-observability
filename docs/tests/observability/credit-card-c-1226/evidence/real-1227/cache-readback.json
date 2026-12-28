@@ -1,0 +1,147 @@
+[
+  {
+    "window": {
+      "from": "2026-12-27T03:43:00Z",
+      "to": "2026-12-27T03:48:00Z"
+    },
+    "read": 1,
+    "agent": {
+      "totalCalls": 14,
+      "avgLatency": 2517.43,
+      "errorRate": 0.0,
+      "totalTokens": 39205,
+      "inputTokens": 38648,
+      "outputTokens": 557
+    },
+    "llm": {
+      "totalCalls": 14,
+      "avgLatency": 2517.43,
+      "errorRate": 0.0,
+      "totalTokens": 39205,
+      "inputTokens": 38648,
+      "outputTokens": 557
+    },
+    "generationSummary": {
+      "kind": "GENERATION",
+      "logicalCalls": 10,
+      "physicalAttempts": 10,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 10,
+      "latencyP50Ms": 1678,
+      "latencyP95Ms": 4978,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 10,
+        "totalCalls": 10,
+        "ratio": 1.0,
+        "label": "10/10",
+        "measuredCount": 10,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 27177,
+      "outputTokens": 406,
+      "totalTokens": 27583,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    }
+  },
+  {
+    "window": {
+      "from": "2026-12-27T03:43:00Z",
+      "to": "2026-12-27T03:48:00Z"
+    },
+    "read": 2,
+    "agent": {
+      "totalCalls": 10,
+      "avgLatency": 2177.2,
+      "errorRate": 0.0,
+      "totalTokens": 27583,
+      "inputTokens": 27177,
+      "outputTokens": 406
+    },
+    "llm": {
+      "totalCalls": 10,
+      "avgLatency": 2177.2,
+      "errorRate": 0.0,
+      "totalTokens": 174344,
+      "inputTokens": 171068,
+      "outputTokens": 3276
+    }
+  },
+  {
+    "window": {
+      "from": "2026-12-27T04:01:00Z",
+      "to": "2026-12-27T04:06:00Z"
+    },
+    "read": 1,
+    "agent": {
+      "totalCalls": 14,
+      "avgLatency": 2517.43,
+      "errorRate": 0.0,
+      "totalTokens": 39205,
+      "inputTokens": 38648,
+      "outputTokens": 557
+    },
+    "llm": {
+      "totalCalls": 14,
+      "avgLatency": 2517.43,
+      "errorRate": 0.0,
+      "totalTokens": 39205,
+      "inputTokens": 38648,
+      "outputTokens": 557
+    }
+  },
+  {
+    "window": {
+      "from": "2026-12-27T04:01:00Z",
+      "to": "2026-12-27T04:06:00Z"
+    },
+    "read": 2,
+    "agent": {
+      "totalCalls": 14,
+      "avgLatency": 2517.43,
+      "errorRate": 0.0,
+      "totalTokens": 39205,
+      "inputTokens": 38648,
+      "outputTokens": 557
+    },
+    "llm": {
+      "totalCalls": 14,
+      "avgLatency": 2517.43,
+      "errorRate": 0.0,
+      "totalTokens": 39205,
+      "inputTokens": 38648,
+      "outputTokens": 557
+    }
+  },
+  {
+    "window": {
+      "from": "2026-12-27T03:43:00Z",
+      "to": "2026-12-27T03:48:00Z"
+    },
+    "read": 3,
+    "agent": {
+      "totalCalls": 10,
+      "avgLatency": 2177.2,
+      "errorRate": 0.0,
+      "totalTokens": 27583,
+      "inputTokens": 27177,
+      "outputTokens": 406
+    },
+    "llm": {
+      "totalCalls": 10,
+      "avgLatency": 2177.2,
+      "errorRate": 0.0,
+      "totalTokens": 174344,
+      "inputTokens": 171068,
+      "outputTokens": 3276
+    }
+  }
+]

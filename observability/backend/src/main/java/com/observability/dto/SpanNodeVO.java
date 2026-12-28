@@ -14,6 +14,10 @@ public class SpanNodeVO {
     private String operationName;
     private String kind;
     private long durationMs;
+    // Raw start for every recorded kind. Absent timestamps must not imply offset zero.
+    private Long startEpochMs;
+    public Long getStartEpochMs() { return startEpochMs; }
+    public void setStartEpochMs(Long value) { startEpochMs = value; }
     private String clockSkewReason;
     private String statusCode;
     private Map<String, String> attributes;

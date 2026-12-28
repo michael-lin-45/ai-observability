@@ -136,14 +136,103 @@ describe('无业务图的银行请求路由顺序', () => {
     expect(screen.getByTestId('tvd-span-id')).toHaveTextContent('call');
   });
 
+  test('无图路由保留嵌套检索调用，且不伪造路由边', () => {
+    const retrieval = { ...llm, spanId: 'rag', parentSpanId: 'call', operationName: 'lookup', spanKind: 'RAG' };
+    const container = openRoute(input, [domain, context, subgraph], [llm, retrieval]);
+    expect(routingEdges(container)).toHaveLength(3);
+    const node = container.querySelector('#tvd-gsvg [data-span-id="rag"]');
+    expect(node).toHaveAttribute('data-kind', 'retrieval');
+    fireEvent.click(node);
+    expect(screen.getByTestId('tvd-span-id')).toHaveTextContent('rag');
+  });
+
   test('Spring 显式转人工可直接从领域路由到指引处理，按已采集阶段绘制', () => {
     const request = { ...input, operationName: 'POST /api/bank/chat', spanKind: 'HTTP' };
     const handler = { ...context, spanId: 'handoff', operationName: 'L1-ChatService',
       attributes: { 'routing.mode': 'keyword_handoff', intent: 'CHAT' } };
-    const container = openRoute(request, [handler, domain]);
+    const container = openRoute(request, [handler, { ...domain, attributes: { intent: 'CHAT', 'routing.mode': 'llm_fallback' } }]);
     expect(routingEdges(container)).toEqual([['request', 'L0-DomainRouter'], ['L0-DomainRouter', 'L1-ChatService']]);
     expect(screen.getByText('人工客服指引')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /L1-SubGraphRouter/ })).not.toBeInTheDocument();
+  });
+
+  test('流式聊天仅连接同一入口下先后执行的路由与回答，保留路由的嵌套模型', () => {
+    const request = { ...input, operationName: 'POST /api/chat/stream', spanKind: 'HTTP' };
+    const gateway = { ...domain, spanId: 'gateway', operationName: 'gateway.forward', spanKind: 'OTHER' };
+    const inner = { ...request, spanId: 'inner', parentSpanId: 'gateway' };
+    const stage = { ...domain, operationName: 'domain', parentSpanId: 'inner', startEpochMs: 100, durationMs: 25,
+      attributes: { 'ai.orchestration.stage': 'domain' } };
+    const response = { ...llm, parentSpanId: 'inner', startEpochMs: 130, durationMs: 20,
+      attributes: { 'ai.control.layer': 'CHAT', 'gen_ai.request.model': 'answer-model' } };
+    const container = openRoute(request, [gateway, inner, stage], [response, { ...llm, spanId: 'nested', parentSpanId: 'domain' }]);
+    expect(routingEdges(container)).toHaveLength(2);
+    expect(container.querySelector('[data-span-id="call"]')).toHaveAttribute('data-kind', 'llm');
+    expect(screen.getByRole('button', { name: /qwen-test/ })).toBeInTheDocument();
+  });
+
+  test('未支持的闲聊保留三段路由和模型', () => {
+    const container = openRoute({ ...input, attributes: { intent: 'UNSUPPORTED' } },
+      [domain, context, { ...subgraph, attributes: { 'routing.intent': 'UNKNOWN' } }], [llm]);
+    expect(routingEdges(container)).toHaveLength(3);
+    expect(screen.getByRole('button', { name: /qwen-test/ })).toBeInTheDocument();
+  });
+
+  test('槽位续接未命中后再次判域，按实例保留末尾的 L0', () => {
+    const container = openRoute({ ...input, attributes: {} }, [
+      { ...domain, spanId: 'retry', startEpochMs: 3000, attributes: { intent: 'CHAT', 'routing.mode': 'llm_fallback' } },
+      { ...domain, startEpochMs: 1, attributes: { intent: 'WEALTH', 'routing.mode': 'slot_fill' } },
+      { ...context, startEpochMs: 22, attributes: { intent: 'SWITCH' } },
+      { ...subgraph, startEpochMs: 22, attributes: { intent: 'UNKNOWN' } },
+    ], [llm, { ...llm, spanId: 'other', parentSpanId: 'retry' }]);
+    expect(routingEdges(container)).toHaveLength(4);
+    expect(routingEdges(container)[3]).toEqual(['L1-SubGraphRouter', 'L0-DomainRouter']);
+    expect(screen.getAllByRole('button', { name: /qwen-test/ })).toHaveLength(2);
+  });
+
+  test('领域判定直接结束时，已返回的模型挂回路由并显示双向箭头', () => {
+    const ui = openRoute({ ...input, operationName: 'POST /api/bank/chat', spanKind: 'HTTP', attributes: {} },
+      [{ ...domain, attributes: { intent: 'CHAT' } }],
+      [{ ...llm, parentSpanId: 'domain', attributes: { 'ai.io.response': 'CHAT' } }]);
+    expect(routingEdges(ui)).toHaveLength(1);
+    expect(ui.querySelectorAll('[data-llm]')).toHaveLength(1);
+    expect(ui.querySelectorAll('path[marker-end="url(#tvdarr-llm)"]')).toHaveLength(2);
+  });
+
+  test('续办保留已声明的预校验技能和路由关系', () => {
+    const ui = openRoute(input, [
+      { ...domain, startEpochMs: 1, attributes: { intent: 'WEALTH' } },
+      { ...context, startEpochMs: 2, attributes: { intent: 'FOLLOW' } },
+      { spanId: 'preview', parentSpanId: 'request', spanKind: 'SKILL', operationName: 'skill:preview',
+        startEpochMs: 5, durationMs: 5, attributes: { 'ai.orchestration.stage': 'PRECHECK' } },
+    ]);
+    expect(routingEdges(ui)).toHaveLength(3);
+    expect(ui.querySelector('[data-span-id="preview"]')).toBeInTheDocument();
+  });
+
+  test('续办仅展示已执行的两级路由，不合成购买子图', () => {
+    const first = { ...domain, startEpochMs: 12, attributes: { 'routing.domain': 'WEALTH' } };
+    const follow = { ...context, startEpochMs: 12, attributes: { 'routing.decision': 'FOLLOW' } };
+    const ui = openRoute({ ...input, attributes: { intent: 'wealth_purchase' } }, [follow, first],
+      [{ ...llm, parentSpanId: 'context' }]);
+    expect(routingEdges(ui)).toEqual([['request', 'L0-DomainRouter'], ['L0-DomainRouter', 'L1-ContextRouter']]);
+    expect(screen.getByRole('button', { name: /qwen-test/ })).toHaveAttribute('data-llm', '2-0');
+  });
+
+  test('失败的子图路由仍可按实际顺序查看', () => {
+    const request = { ...input, operationName: 'POST /api/bank/chat', spanKind: 'HTTP', attributes: {} };
+    const ui = openRoute(request, [
+      { ...domain, startEpochMs: 1, attributes: { intent: 'WEALTH' } },
+      { ...context, startEpochMs: 2 },
+      { ...subgraph, startEpochMs: 3, statusCode: 'ERROR', attributes: { intent: 'UNKNOWN' } },
+    ], [llm]);
+    expect(routingEdges(ui)).toHaveLength(3);
+    expect(screen.getByRole('button', { name: /qwen-test/ })).toHaveAttribute('data-llm', '3-0');
+  });
+
+  test('上下文和领域路由并发时不合成续办顺序', () => {
+    openRoute(input, [{ ...domain, startEpochMs: 0, durationMs: 100 },
+      { ...context, startEpochMs: 10, attributes: { intent: 'FOLLOW' } }]);
+    expect(screen.getByTestId('tvd-collected-title')).toBeInTheDocument();
   });
 
   test('缺少合法 SWITCH 证据时仍展示原始父子调用', () => {

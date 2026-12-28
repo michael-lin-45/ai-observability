@@ -15,7 +15,7 @@ Linux 空库用一个管理员登录，用户名默认为 `admin`。部署者设
 3. 用 `admin` 和临时密码首次登录，按页面提示改密。退出后用新密码登录复核。用 `sudoedit /opt/observability/config/obs.env` 清空两个 `OBS_BOOTSTRAP_ADMIN_*` 字段，保留 `OBS_INGEST_TOKEN`。已有用户时修改初始化字段不会重置账号。
 4. 需要银行上报时，通过受控方式把同一采集令牌填入银行的 `bank-demo.env`。两端值不一致会导致采集鉴权失败。发送一笔测试请求，在可观测 UI 核对对应系统和时间的会话或 Trace。不要向银行端提供管理员密码。
 
-**手工配置。** 不用辅助工具时，首次启动前用 `sudoedit /opt/observability/config/obs.env` 填写下表。保留文件原属主与组，权限为 `0640`。此文件由 Bash 和 systemd 读取，使用单引号包住含特殊字符的值，避免嵌入单引号、空格或换行。环境文件留在目标机，不放回发布包或 Git。
+**手工配置。** 不用辅助工具时，首次启动前用 `sudoedit /opt/observability/config/obs.env` 填写下表。保留文件原属主与组，权限为 `0640`。此文件由 Bash 和 systemd 读取，使用单引号包住含特殊字符的值，避免嵌入单引号或换行。JVM 参数列表内的空格必须置于整组单引号中。环境文件留在目标机，不放回发布包或 Git。
 
 | 字段 | 用途 |
 |---|---|
@@ -68,3 +68,13 @@ observability:
 只复制 observability 目录也可在 backend 执行 ./mvnw.cmd clean package，在 frontend 执行 npm ci 和 npm run build。启动脚本默认不带银行。默认后端从 backend/target 复制到运行目录，正式验收可用 -BackendJar 指向已校验的冻结副本。缺包时请重新构建。
 
 同机并行可设 OBS_STACK_PORT_OFFSET、OBS_STACK_LOG_DIR 和 OBS_STACK_DATA_DIR。所有启停命令沿用同一组值。偏移会同时应用于采集器、Prometheus、后端、管理口及前端，运行配置另存，源模板保持不变。不要共用正在运行的 H2 或 PID 账本。网关透传浏览器原始 Host（含非默认端口）。
+
+## 后端内存设置
+
+Linux 的 obs-backend.service 读取 /opt/observability/config/obs.env，再执行当前 release 中的 bin/run-obs-backend.sh。未配置时保持 -Xms256m -Xmx768m。需要调大时只改服务器的环境文件，先核算可用内存和服务的 cgroup 限额，给堆外内存及其他进程留出余量。例如为有足够可用内存的演示服务器设置如下参数。
+
+    OBS_JVM_OPTS='-Xms1g -Xmx2g -XX:+UseG1GC'
+
+允许且必须有一个 -Xmx，可选 -Xms，单位为 m 或 g。可选垃圾收集器有 G1、Parallel、Serial、Z。脚本将空格分隔的参数作为独立参数传给 Java。保存后在维护时间执行 sudo systemctl restart obs-backend，再检查 systemctl status obs-backend 及管理端口健康状态。需要恢复时注释该行并重启。升级不会替换已有的 obs.env。
+
+本机开发入口 scripts/dev/start-all.ps1、start-all.sh 和 test/card_a/stack.py 不读取这个服务器选项。不要把服务器堆配置写进全局 JAVA_TOOL_OPTIONS、JDK_JAVA_OPTIONS 或开发机的 Maven 设置。

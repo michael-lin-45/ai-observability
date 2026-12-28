@@ -4,7 +4,7 @@ import Dropdown from 'antd/es/dropdown';
 import Select from 'antd/es/select';
 import Checkbox from 'antd/es/checkbox';
 import EChart from './charts/EChart';
-import { InsightComposition, readableIntentLabels } from './InsightEvidencePanels';
+import { InsightComposition, readableIntentLabels, tokenIntentColors } from './InsightEvidencePanels';
 import { Panel } from './insightPresentation';
 import { toIntentLabel } from '../services/confusionStats';
 import { formatMetricValue } from '../services/insightAdapters';
@@ -135,6 +135,9 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
           })}
         </div>
       ) : <>
+        <div className="ix-trend-canvas" role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
+          <EChart option={chart} style={{ height: 248 }} notMerge />
+        </div>
         {!showLegend && allSeries[0].name && (
           <div className="ix-trend-source" style={{ '--ix-trend-color': palette[0] }}>
             {allSeries[0].name}
@@ -189,9 +192,6 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
             />
           </div>
         )}
-        <div className="ix-trend-canvas" role="img" aria-label={distinctLabel ? `${phrase(title)} · ${metricLabel}` : metricLabel}>
-          <EChart option={chart} style={{ height: 248 }} notMerge />
-        </div>
       </>}
       {showChart && scoped && <p className="ix-chart-note">
         {phrase('采样范围 {0} 至 {1}。空白处暂无采样。', [formatBeijingTime(firstPoint), formatBeijingTime(lastPoint)])}
@@ -200,11 +200,26 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   );
 }
 
+export function InsightOverviewCards({ entries }) {
+  return <div className="ix-kpis ix-kpis--compact ix-kpis--3col">
+    {entries.map(([label, value, accent]) => (
+      <div className="ix-kpi" key={label} style={{ '--ix-accent': accent }}>
+        <div className="ix-kpi__top"><span className="ix-kpi__label">{phrase(label)}</span></div>
+        <div className="ix-kpi__value">{value == null ? '—' : formatMetricValue(value)}</div>
+      </div>
+    ))}
+  </div>;
+}
+
 export function InsightIntentUsage({ rows }) {
   if (!rows?.length) return null;
+  const colors = tokenIntentColors(rows);
   const intentLabels = readableIntentLabels(rows.map(row => row.intent ?? ''), false);
   const columns = [
-    { title: '意图', dataIndex: 'intent', render: code => intentLabels.get(code ?? '') },
+    { title: '意图', dataIndex: 'intent', render: code => (
+      <strong className="ix-intent-name" style={{ '--intent-color': colors.get(code ?? '') ?? '#73849a' }}>
+        {intentLabels.get(code ?? '')}
+      </strong>) },
     { title: '模型', dataIndex: 'model', render: (value, row) => <><strong>{value}</strong><small className="ix-source-name">{row.system}</small></> },
     ...[['输入 Token', 'inputTokens', 'inputSamples'], ['输出 Token', 'outputTokens', 'outputSamples']]
       .map(([title, dataIndex, samples]) => ({ ...numeric(title, dataIndex), render: (value, row) => (
@@ -304,8 +319,9 @@ export function InsightCallLedger({
     <span className="ix-chart-note">{phrase('已记录调用 {0} 次', [formatMetricValue(count)])}</span>
   }>
     <InsightComposition title="全部调用类型分布" parts={callMix} testId="insight-call-mix" />
-    <div className="ix-segments" role="group" aria-label={phrase('调用类型')}>
+    <div className="ix-subtabs ix-dimension-toolbar" role="group" aria-label={phrase('调用类型')}>
       {callKinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
+        className={`ix-subtab ix-perf-dimension${selected === kind ? ' ix-subtab--active' : ''}`}
         onClick={() => {
           if (kind !== selected) (onCallTypeChange || setLocalType)(kind);
         }}>{kind === 'all' ? phrase('全部') : kind}</button>)}
@@ -585,16 +601,16 @@ export function InsightWealthPurchaseFunnel({ counts, nearby, diagnostics, perio
       <StageRetentionChart rows={rows} base={base} selectedStage={selectedStage} selectStage={selectStage}
         title="各环节转化留存率" periodLabel={periodLabel} />
     </div>
-    <Panel title={detailsTitle}>
+    {diagnostics && <Panel title={detailsTitle}>
       <Table {...dataTableProps(rows, 'key')} aria-label={detailsTitle}
         columns={localizeColumns(columns)} scroll={{ x: 525 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
       <p className="ix-chart-note">{phrase('按同一批推荐轮次去重统计：一轮推荐展示多个产品也只记 1 次。')}</p>
-    </Panel>
+    </Panel>}
   </div>;
 }
 
-export function InsightSessionCohort({ cohort, periodLabel }) {
+export function InsightSessionCohort({ cohort, periodLabel, diagnostics }) {
   const [selectedStage, setSelectedStage] = useState(null);
   const totals = useMemo(() => cohortStages.map(([key, name]) => ({
     key, name, count: (cohort || []).reduce((sum, row) => sum + row[key], 0),
@@ -607,7 +623,7 @@ export function InsightSessionCohort({ cohort, periodLabel }) {
   });
   const detailsTitle = phrase('会话进展明细');
   const columns = [
-    funnelStageColumn(selectedStage, setSelectedStage), numeric('会话数', 'count'),
+    { title: '环节', dataIndex: 'name', render: name => <span>{phrase(name)}</span> }, numeric('会话数', 'count'),
     { title: '占进入会话', dataIndex: 'rate', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
     { title: '分步流失率', dataIndex: 'drop', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
   ];
@@ -620,11 +636,11 @@ export function InsightSessionCohort({ cohort, periodLabel }) {
       <StageRetentionChart rows={rows} base={base} selectedStage={selectedStage} selectStage={setSelectedStage}
         title="各环节转化留存率" periodLabel={periodLabel} />
     </div>
-    <Panel title={detailsTitle}>
+    {diagnostics && <Panel title={detailsTitle}>
       <Table {...dataTableProps(rows, 'key')} aria-label={detailsTitle}
         columns={localizeColumns(columns)} scroll={{ x: 390 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
-    </Panel>
+    </Panel>}
   </div>;
 }
 
@@ -729,7 +745,7 @@ function LatencyBars({ rows, group }) {
       data: reversed.map((row) => ({
         value: Math.round(row.latencyP95),
         itemStyle: {
-          color: row.latencyP95 > 3000 ? '#1677ff' : '#13c2c2',
+          color: '#1677ff',
           borderRadius: [0, 4, 4, 0],
         },
       })),
@@ -739,13 +755,6 @@ function LatencyBars({ rows, group }) {
         fontSize: 11,
         color: '#344054',
         formatter: ({ value }) => formatMetricValue(value, undefined, ' ms'),
-      },
-      markLine: {
-        silent: true,
-        symbol: 'none',
-        lineStyle: { type: 'dashed', color: '#faad14' },
-        label: { show: true, position: 'end', rotate: 0, distance: 4, fontSize: 11, color: '#ad6800', formatter: '3,000 ms' },
-        data: [{ xAxis: 3000 }],
       },
     }],
   };
@@ -789,12 +798,10 @@ export function InsightAgentComparison({ rows }) {
     series: [{ type: 'scatter', symbolSize: 12, data: paired.map((row, index) => ({
       name: row.agent, value: [row.latencyP95, row.errorRate], itemStyle: { color: palette[index % palette.length] },
     })),
-      // 象限参考线：右上角 = 又慢又易错，优先排查。
       markLine: {
         silent: true, symbol: 'none', label: { show: true, position: 'insideEndTop', formatter: ({ name }) => name, fontSize: 10 },
         lineStyle: { type: 'dashed', color: '#98a2b3' },
         data: [
-          { name: phrase('P95 3000ms'), xAxis: 3000 },
           { name: phrase('错误率 1%'), yAxis: 1 },
         ],
       },

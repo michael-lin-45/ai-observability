@@ -21,7 +21,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +46,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
     private final BackendMetricCatalog catalog;
     private MetricDailyRollupRepository dailyRollupRepository;
     private boolean rangeSummaryV1Enabled;
+    @Autowired(required = false)
+    private MetricFactWindowReader windowReader;
 
     @Autowired(required = false)
     void setDailyRollupRepository(MetricDailyRollupRepository dailyRollupRepository) {
@@ -204,8 +206,7 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         boolean privateWave5Operand = Wave5RawLifecycleProjection.isInternalMetricId(query.metricId());
         if (privateLlmOperand) {
             if (!LlmLifecycleProjection.canonicalNameFor(query.metricId()).equals(query.canonicalName())
-                    || query.tags().keySet().stream().anyMatch(key -> !Set.of(
-                            LlmLifecycleProjection.MODEL_TAG, LlmLifecycleProjection.ERROR_TYPE_TAG).contains(key))) {
+                    || !LlmLifecycleProjection.validFilters(query.tags())) {
                 return MetricQueryResult.noData(query, "sql-private-raw");
             }
         } else if (privateWave5Operand) {
@@ -231,13 +232,21 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
         String physicalMetric = RagHitRateProjection.DERIVED_METRIC_ID.equals(query.metricId())
                 ? RagHitRateProjection.RAW_METRIC_ID : query.metricId();
         Map<String, List<MetricFact>> bySystem = new LinkedHashMap<>();
-        for (MetricFact fact : repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
-                physicalMetric, readable, query.from().minus(window.multipliedBy(2)), query.to())) {
+        Instant start = query.from().minus(window.multipliedBy(2));
+        List<MetricFact> scopedRows = windowReader == null
+                ? repository.findByMetricIdAndSystemKeyInAndWindowEndBetweenOrderByWindowEndAsc(
+                        physicalMetric, readable, start, query.to())
+                : windowReader.read(physicalMetric, readable, start, query.to());
+        for (MetricFact fact : scopedRows) {
             if (fact.getSystemKey() != null && readable.contains(fact.getSystemKey())) {
                 bySystem.computeIfAbsent(fact.getSystemKey(), ignored -> new ArrayList<>()).add(fact);
             }
         }
         DecodedFacts decoded = new DecodedFacts();
+        // Opt in by governed signal, independent of producer, system, vector store or index.
+        if ("RUN-006".equals(query.metricId()) && "5m".equals(query.window())) {
+            decoded.firstExportFrom = query.from();
+        }
         java.util.function.Function<MetricQuery, MetricQueryResult> scopedRead = scoped -> {
             List<MetricFact> scopedFacts = bySystem.getOrDefault(scoped.readableSystemKeys().get(0), List.of());
             if (privateLlmOperand) {
@@ -308,7 +317,9 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 .filter(fact -> fact.getSource() != null && fact.getSource().startsWith("otlp-map-"))
                 .filter(fact -> tagProjector.apply(canonicalName, decoded.tags(fact))
                         .equals(decoded.tags(fact)))
-                .filter(fact -> matches(decoded.tags(fact), query.tags()))
+                .filter(fact -> "REL-018".equals(freshnessMetricId)
+                        ? LlmLifecycleProjection.matchesFilters(decoded.tags(fact), query.tags())
+                        : matches(decoded.tags(fact), query.tags()))
                 .toList(), canonicalName);
         if (facts.isEmpty()) return MetricQueryResult.noData(query, "sql-private-raw");
 
@@ -325,8 +336,15 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
             return MetricQueryResult.empty(query, MetricDataStatus.UNAVAILABLE, "sql-private-raw-source-cutover");
         }
         List<MetricPoint> points = new ArrayList<>();
+        decoded.incompleteLlmWindows.clear();
         for (Map.Entry<SeriesKey, SeriesIndex> entry : indexed.entrySet()) {
             evaluateSeriesPoints(entry.getKey(), entry.getValue(), evaluationTimes, window, decoded, true, points);
+        }
+        if ("REL-018".equals(freshnessMetricId)) {
+            // Carry per-window incompleteness to the paired evaluator even when another
+            // series contributed a valid delta in the same window.
+            decoded.incompleteLlmWindows.forEach((timestamp) -> points.add(
+                    new MetricPoint(timestamp, null, null, null, null, null, null, Map.of(), readable.get(0))));
         }
         if (points.isEmpty()) return MetricQueryResult.noData(query, "sql-private-raw");
         points.sort(Comparator.comparing(MetricPoint::timestamp)
@@ -450,7 +468,8 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                 : latestStatus;
         return new MetricQueryResult(
                 query.metricId(), query.canonicalName(), query.window(), points,
-                status, latestObservedAt, freshness, "sql");
+                status, latestObservedAt, freshness,
+                decoded.firstExportSystems.contains(readable.get(0)) ? "sql-first-export" : "sql");
     }
 
     /**
@@ -608,7 +627,12 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
                             || previous.getTemporality() != current.getTemporality()
                             || !previous.getWindowStart().equals(current.getWindowStart()))) previous = null;
                 }
-                if (previous == null && current.getWindowStart().isBefore(windowStart)) {
+                if (previous == null && current.getWindowStart().isBefore(windowStart)
+                        && !decoded.acceptFirstExport(current, window)) {
+                    if (LlmLifecycleProjection.isInternalMetricId(current.getMetricId())
+                            && current.getValue() != null && current.getValue() > 0d) {
+                        decoded.incompleteLlmWindows.add(evaluationTime);
+                    }
                     if (key.instrument() == MetricInstrument.TIMER
                             && ((current.getSampleCount() != null && current.getSampleCount() > 0)
                             || (current.getSampleSum() != null && current.getSampleSum() != 0)
@@ -945,20 +969,40 @@ public class SqlMetricQueryAdapter implements MetricIngestPort, MetricQueryPort 
 
     /** Owned only by a single query; neither entities nor decoded values survive into another request. */
     private final class DecodedFacts {
+        private Instant firstExportFrom;
+        private final Set<String> firstExportSystems = new java.util.HashSet<>();
+
+        // The first OTLP interval may straddle an internal step. Attribute it once
+        // to its export end, never split it or assume a baseline outside the request.
+        boolean acceptFirstExport(MetricFact row, Duration step) {
+            if (firstExportFrom == null || row.getInstrument() != MetricInstrument.TIMER
+                    || !"otlp".equals(row.getSource()) || row.getSourceSeriesKey() == null
+                    || !row.getSourceSeriesKey().matches("[0-9a-f]{64}")
+                    || row.getWindowStart().isBefore(firstExportFrom)
+                    || row.getWindowStart().isBefore(row.getWindowEnd().minus(step))
+                    || row.getSampleCount() == null || !Double.isFinite(row.getSampleCount())
+                    || row.getSampleCount() <= 0 || row.getSampleCount() != Math.rint(row.getSampleCount())
+                    || row.getSampleSum() == null || !Double.isFinite(row.getSampleSum())
+                    || row.getSampleSum() < 0) return false;
+            firstExportSystems.add(row.getSystemKey());
+            return true;
+        }
+
         // Request-local, partitioned by authorized system: never poison another system's read.
         private final Set<String> incompleteTimerSystems = new java.util.HashSet<>();
+        private final Set<Instant> incompleteLlmWindows = new java.util.HashSet<>();
         private final Set<String> invalidTokenSystems = new java.util.HashSet<>();
-        private final Map<MetricFact, Map<String, String>> tags = new IdentityHashMap<>();
-        private final Map<MetricFact, List<Double>> bounds = new IdentityHashMap<>();
-        private final Map<MetricFact, List<Long>> buckets = new IdentityHashMap<>();
+        private final Map<String, Map<String, String>> tags = new HashMap<>();
+        private final Map<String, List<Double>> bounds = new HashMap<>();
+        private final Map<String, List<Long>> buckets = new HashMap<>();
         Map<String, String> tags(MetricFact fact) {
-            return tags.computeIfAbsent(fact, row -> readTags(row.getTagsJson()));
+            return tags.computeIfAbsent(fact.getTagsJson(), SqlMetricQueryAdapter.this::readTags);
         }
         List<Double> bounds(MetricFact fact) {
-            return bounds.computeIfAbsent(fact, row -> readDoubleList(row.getExplicitBoundsJson()));
+            return bounds.computeIfAbsent(fact.getExplicitBoundsJson(), SqlMetricQueryAdapter.this::readDoubleList);
         }
         List<Long> buckets(MetricFact fact) {
-            return buckets.computeIfAbsent(fact, row -> readLongList(row.getBucketCountsJson()));
+            return buckets.computeIfAbsent(fact.getBucketCountsJson(), SqlMetricQueryAdapter.this::readLongList);
         }
     }
 

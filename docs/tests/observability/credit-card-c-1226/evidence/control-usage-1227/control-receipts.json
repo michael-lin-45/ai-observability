@@ -1,0 +1,309 @@
+{
+  "fourDomains": {
+    "session": "conv-0b361584-7c8c-4362-9eb8-a5e349064b37",
+    "tokens": 37122,
+    "turns": [
+      {
+        "trace": "2fd533a9abd7f391f9d94ded361e181c",
+        "intent": "CARD_RIGHTS_QUERY",
+        "usage": {
+          "control": 0,
+          "business": 3349,
+          "total": 3349,
+          "control_calls": 0
+        },
+        "sessionTurnTokens": 3349,
+        "calls": [
+          {
+            "span": "42ac2cc1fc678836",
+            "role": "business",
+            "input": 1429,
+            "output": 16
+          },
+          {
+            "span": "a02d7aba49ecb17e",
+            "role": "business",
+            "input": 1889,
+            "output": 15
+          }
+        ]
+      },
+      {
+        "trace": "37daf288e09b2291af0734588443ac26",
+        "intent": "LOCAL_DEAL",
+        "usage": {
+          "control": 0,
+          "business": 11733,
+          "total": 11733,
+          "control_calls": 0
+        },
+        "sessionTurnTokens": 11733,
+        "calls": [
+          {
+            "span": "ac8d4d070e54ca0b",
+            "role": "business",
+            "input": 4081,
+            "output": 122
+          },
+          {
+            "span": "afc93a43e025cb1f",
+            "role": "business",
+            "input": 2917,
+            "output": 14
+          },
+          {
+            "span": "9e098b9a79429bd0",
+            "role": "business",
+            "input": 4576,
+            "output": 23
+          }
+        ]
+      },
+      {
+        "trace": "600efe5903ed8bb19e40d65db06ba56a",
+        "intent": "MARKETING_RECOMMEND",
+        "usage": {
+          "control": 2188,
+          "business": 7179,
+          "total": 9367,
+          "control_calls": 1
+        },
+        "sessionTurnTokens": 9367,
+        "calls": [
+          {
+            "span": "51894097177bad30",
+            "role": "control",
+            "input": 2100,
+            "output": 88,
+            "layer": "L1b",
+            "limit": 1024,
+            "finish": "stop",
+            "routingJson": "valid",
+            "hasInput": true,
+            "hasOutput": true
+          },
+          {
+            "span": "9a2afb729103975c",
+            "role": "business",
+            "input": 5322,
+            "output": 12
+          },
+          {
+            "span": "5a6935e79eef24db",
+            "role": "business",
+            "input": 1323,
+            "output": 30
+          },
+          {
+            "span": "11473a6bf5ca3d8c",
+            "role": "business",
+            "input": 470,
+            "output": 22
+          }
+        ]
+      },
+      {
+        "trace": "792ca68798be35bd272fec5e403e6641",
+        "intent": "POINTS_MALL_BROWSE",
+        "usage": {
+          "control": 0,
+          "business": 633,
+          "total": 633,
+          "control_calls": 0
+        },
+        "sessionTurnTokens": 633,
+        "calls": [
+          {
+            "span": "ce872ebc54f79961",
+            "role": "business",
+            "input": 614,
+            "output": 19
+          }
+        ]
+      },
+      {
+        "trace": "63335fd60ead438432e1abd4dbe97479",
+        "intent": "POINTS_MALL_EXTRACT",
+        "usage": {
+          "control": 2212,
+          "business": 9828,
+          "total": 12040,
+          "control_calls": 1
+        },
+        "sessionTurnTokens": 12040,
+        "calls": [
+          {
+            "span": "b47b11d879752c79",
+            "role": "control",
+            "input": 2114,
+            "output": 98,
+            "layer": "L1b",
+            "limit": 1024,
+            "finish": "stop",
+            "routingJson": "valid",
+            "hasInput": true,
+            "hasOutput": true
+          },
+          {
+            "span": "00a8953eee110a70",
+            "role": "business",
+            "input": 4894,
+            "output": 45
+          },
+          {
+            "span": "d87889828c5081bf",
+            "role": "business",
+            "input": 1981,
+            "output": 13
+          },
+          {
+            "span": "fec275df4c2f0c32",
+            "role": "business",
+            "input": 1848,
+            "output": 21
+          },
+          {
+            "span": "620a78216136ff04",
+            "role": "business",
+            "input": 1008,
+            "output": 18
+          }
+        ]
+      },
+      {
+        "trace": "eb2d8727f690e8a6d6f1fb3fb33563f0",
+        "intent": "POINTS_MALL_BALANCE",
+        "usage": {
+          "control": 0,
+          "business": 0,
+          "total": 0,
+          "control_calls": 0
+        },
+        "sessionTurnTokens": 0,
+        "calls": []
+      }
+    ]
+  },
+  "followUp": {
+    "session": "conv-d027bba5-bb6f-49cc-a9d7-b1daa4cd9990",
+    "tokens": 3169,
+    "turns": [
+      {
+        "trace": "5414af7b655501b2b6ca3ebc795d1fea",
+        "intent": "POINTS_MALL_BALANCE",
+        "usage": {
+          "control": 0,
+          "business": 0,
+          "total": 0,
+          "control_calls": 0
+        },
+        "sessionTurnTokens": 0,
+        "calls": []
+      },
+      {
+        "trace": "ba61e195f2358941a1b07051e3646c8e",
+        "intent": "POINTS_MALL_BROWSE",
+        "usage": {
+          "control": 2534,
+          "business": 635,
+          "total": 3169,
+          "control_calls": 1
+        },
+        "sessionTurnTokens": 3169,
+        "calls": [
+          {
+            "span": "77bba41a1a5e981b",
+            "role": "control",
+            "input": 2165,
+            "output": 369,
+            "layer": "L1b",
+            "limit": 1024,
+            "finish": "stop",
+            "routingJson": "valid",
+            "hasInput": true,
+            "hasOutput": true
+          },
+          {
+            "span": "de2c991b5939c39b",
+            "role": "business",
+            "input": 616,
+            "output": 19
+          }
+        ]
+      }
+    ]
+  },
+  "domainRouter": {
+    "session": "conv-a2d53369-da2b-430e-ad2d-94498190da95",
+    "tokens": 16477,
+    "turns": [
+      {
+        "trace": "346cbc76b70b2b8f1405ca4107bbbd9d",
+        "intent": "LOCAL_DEAL",
+        "usage": {
+          "control": 2592,
+          "business": 13885,
+          "total": 16477,
+          "control_calls": 1
+        },
+        "sessionTurnTokens": 16477,
+        "calls": [
+          {
+            "span": "47c8c98605b64f88",
+            "role": "control",
+            "input": 2451,
+            "output": 141,
+            "layer": "L0",
+            "limit": 1024,
+            "finish": "stop",
+            "routingJson": "valid",
+            "hasInput": true,
+            "hasOutput": true
+          },
+          {
+            "span": "d914cc5e4f3f16ea",
+            "role": "business",
+            "input": 4629,
+            "output": 92
+          },
+          {
+            "span": "40bdc3d3ab3d5183",
+            "role": "business",
+            "input": 1692,
+            "output": 94
+          },
+          {
+            "span": "1714ef4fbaabe0a9",
+            "role": "business",
+            "input": 2802,
+            "output": 10
+          },
+          {
+            "span": "4dec05526586b4d0",
+            "role": "business",
+            "input": 4545,
+            "output": 21
+          }
+        ]
+      }
+    ]
+  },
+  "controlJvmCounters": {
+    "input": 8830,
+    "output": 696,
+    "calls": 4
+  },
+  "legacy": {
+    "session": "conv-71c4d9fe-2f3d-4ee6-806e-36fe89233d24",
+    "tokens": 32988,
+    "hasSplit": false
+  },
+  "sha256": {
+    "intent.jar": "8029cb1568c6fbbbeafffc717cd3e9483f7fa37fc60db7bf71fdc21cfb398492",
+    "backend.jar": "86aad4df4017d85b35bca76de89f98d00d14ed9ebae7207ca46a32e2cefec98f",
+    "turn_usage.py": "6a8a4ba54c41dab3da0998f80b402c3b88240248972148c911f4408547cf5b1b",
+    "observer.py": "f78995723cc574db611869bac53e9f511ad45409a56102f94170c10f25e826a8",
+    "server.py": "cd65a5afd91ba6397022777041a439731fd15d5af0db3837f93a2a4f4926a904",
+    "signals.py": "51abd8ab546e60f32387d1f91236377fc92a6d65f5b71d3ce21315a6afc7e4db"
+  }
+}

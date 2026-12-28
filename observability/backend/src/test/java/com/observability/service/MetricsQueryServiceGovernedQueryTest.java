@@ -137,7 +137,7 @@ class MetricsQueryServiceGovernedQueryTest {
         MetricQueryPort sql = mock(MetricQueryPort.class);
         service.configureGovernedMetricPorts(hot, sql, "prometheus");
         Instant end = Instant.parse("2026-12-02T05:05:00Z");
-        for (String id : List.of("USG-003", "RUN-017", "RUN-003")) {
+        for (String id : List.of("USG-003", "RUN-017", "RUN-003", "RUN-006")) {
             MetricQuery query = catalog.governQuery(id, null, end.minusSeconds(300), end, "5m", Map.of())
                     .withGrantedSystemKeys(List.of("demo-a", "demo-b"));
             MetricQuery a = query.withSystemKey("demo-a");
@@ -744,6 +744,30 @@ class MetricsQueryServiceGovernedQueryTest {
         assertThat(result.points()).singleElement()
                 .extracting(MetricPoint::value)
                 .isEqualTo(1.0);
+    }
+
+    @Test
+    void rel018UsesPersistedFactsEvenWhenPrometheusHasAScrapedZero() {
+        BackendMetricCatalog catalog = new BackendMetricCatalog();
+        MetricsQueryService service = service(catalog);
+        Instant to = Instant.now();
+        MetricQuery target = catalog.governQuery("REL-018", null, to.minusSeconds(300), to, "5m", Map.of())
+                .withGrantedSystemKeys(List.of("mbank-demo"));
+        MetricQueryPort hot = mock(MetricQueryPort.class);
+        when(hot.query(any())).thenReturn(new MetricQueryResult("REL-018", target.canonicalName(), "5m",
+                List.of(new MetricPoint(to, 0d, null, null, null, null, null, Map.of())),
+                MetricDataStatus.FRESH, to, 0L, "prometheus"));
+        service.configureGovernedMetricPorts(hot, source -> {
+            double value = com.observability.metrics.LlmLifecycleProjection.RAW_CALL_FAILED_METRIC_ID
+                    .equals(source.metricId()) ? 1d : 3d;
+            return new MetricQueryResult(source.metricId(), source.canonicalName(), "5m",
+                    List.of(new MetricPoint(to, value, null, null, null, null, null, Map.of())),
+                    MetricDataStatus.FRESH, to, 0L, "sql-private-raw");
+        }, "prometheus");
+
+        assertThat(service.queryGoverned(target).points()).singleElement()
+                .satisfies(point -> assertThat(point.value()).isEqualTo(1d / 3d));
+        verifyNoInteractions(hot);
     }
 
     @Test

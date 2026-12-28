@@ -4,7 +4,7 @@ import { CALL_WIDTH, packCalls, projectCalls } from './collectedLayout';
 import { TVD_KIND, tvdKindMeta, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
-  graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
+  fitGraphClusters, graphPathPoints, terminalRail, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
   separateReversedGraphPorts,
 } from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -14,7 +14,7 @@ import { phrase } from '../../i18n/phrases';
 import {
   buildBusinessChain, spanForNodeId, layoutDefinitionGraph,
   layoutCompositeRunPath, isCompositeRunPath, layoutCollectedForest, collectedSpanRecord,
-  llmSatellitesOf, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
+  llmSatellitesOf, unplacedAiCalls, collectLayerEntries, GRAPH_NODE_W, GRAPH_NODE_H, GRAPH_END_GAP,
   satelliteBoxForAttach, pickSatelliteAttach, satelliteStackH, atomicExtraBelow,
   partitionSerialStub, serialStubGroup, serialStubPad, stubGroupRoundTrip, stubSerialPath,
   atomicSatelliteRects, orderAtomicSatellites, atomicSatellitesOf,
@@ -92,7 +92,8 @@ function edgePath(a, b) {
 
 function layoutCanvasPaths(items, edges, endAnchor, collected) {
   const nodes = items.map(item => collected ? { ...canvasBox(item), w: CALL_WIDTH } : canvasBox(item));
-  const satellites = nodes.flatMap((node) => atomicSatelliteRects(node, node.llmBranches || [], nodes, edges));
+  const satellites = nodes.flatMap((node, owner) =>
+    atomicSatelliteRects(node, node.llmBranches || [], nodes, edges).map(box => ({ ...box, owner })));
   const obstacles = [...nodes, ...satellites];
   const initialRoutes = edges.map((edge, i) => {
     const from = nodes[edge.from];
@@ -119,7 +120,7 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
     const { serial } = partitionSerialStub(node.llmBranches || []);
     const stub = serialStubGroup(node, serial.length)?.group;
     const path = endJoinPathAvoiding(node, stub, x, cy);
-    return routeAroundGraphBoxes(path, node, capsule, obstacles, i);
+    return terminalRail(path, node, capsule, obstacles, i);
   });
   const paths = endRoutes.map((route, i) => {
     const node = terminals[i];
@@ -131,7 +132,7 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
   });
   const joins = paths.map((d, i) => ({ from: terminals[i].idx, d }));
   const returns = separateGraphReturnRails(routedEdges, joins, obstacles);
-  return { obstacles, routedEdges: separateReversedGraphPorts(returns, nodes, obstacles, joins), end: { x, cy, paths } };
+  return { obstacles, routedEdges: separateReversedGraphPorts(returns, nodes, obstacles, joins), end: { x, cy, paths, joins } };
 }
 
 function computeGraphViewBox({ obstacles, routedEdges, end }, clusters) {
@@ -201,21 +202,21 @@ function filterDefinitionToExecuted(def, executedIds) {
 
 /**
  * Props（zoom/expandAtomic/executedOnly/userZoomed 由 TraceDetailDrawer 持有，切 TAB 不丢；11-开发设计 `13）：
- * - expandAtomic / onToggleExpandAtomic：P2-1 展开原子步骤（默认开）
- * - executedOnly / onToggleExecutedOnly：仅看已执行节点（抽屉默认开，与结构树对齐；关则看完整静态图定义）
+ * - expandAtomic：P2-1 展开原子步骤（默认开）
+ * - executedOnly / onToggleExecutedOnly：仅看已执行节点（默认关）
  * - zoom / userZoomed / onZoomChange(next, isUser)：画布缩放；isUser=true 标记手动缩放（fit 不再覆盖）
  */
 const CALL_MODES = [
-  ['business', '业务视图', '优先展示业务路径，无图定义时隐藏所有 HTTP 调用'],
-  ['compact', '精简视图', '保留入口和中间 HTTP，折叠末端 HTTP'],
-  ['full', '完整视图', '显示所有已采集调用和原始父子关系'],
+  ['business', '隐藏 HTTP', '隐藏系统转发和 HTTP 调用'],
+  ['compact', '关键 HTTP', '保留入口和中间 HTTP，折叠末端 HTTP'],
+  ['full', '全部调用', '显示所有已采集调用和原始父子关系'],
 ];
 
 export default function GraphRunView({ tvd, callMode, onCallModeChange, ...props }) {
   useI18n();
   const [localMode, setLocalMode] = useState('business');
   React.useLayoutEffect(() => setLocalMode('business'), [tvd.traceId]);
-  const canSwitch = tvd.collectedSpans?.length > 0;
+  const canSwitch = tvd.runCanvas === 'collected' && tvd.collectedSpans?.length > 0;
   const mode = canSwitch ? callMode ?? localMode : 'business';
   const canvas = useMemo(() => mode === 'business' || tvd.runCanvas === 'collected'
     ? tvd : { ...tvd, runCanvas: 'collected' }, [tvd, mode]);
@@ -245,7 +246,6 @@ function RunModeCanvas({
   graphColorMode,
   onHoverSpan,
   expandAtomic = true,
-  onToggleExpandAtomic,
   executedOnly = false,
   onToggleExecutedOnly,
   zoom = GRAPH_ZOOM_DEFAULT,
@@ -310,10 +310,10 @@ function RunModeCanvas({
     setSubflowMenu(null);
     stepSeq.current = -1;
     if (typeof document !== 'undefined') {
-      document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
-      document.querySelectorAll('#tvd-gsvg .pulse').forEach((x) => x.classList.remove('pulse'));
+      svgRef.current?.querySelectorAll('.runedge').forEach((x) => x.classList.remove('runedge'));
+      svgRef.current?.querySelectorAll('.pulse').forEach((x) => x.classList.remove('pulse'));
     }
-  }, [canvasRunKey, clearTimers]);
+  }, [canvasRunKey, clearTimers, executedOnly, foldBranches, expandedClusterIds, hiddenKinds]);
   React.useImperativeHandle(viewportApiRef, () => ({
     getSnapshot: () => ({
       scrollLeft: scrollRef.current?.scrollLeft || 0,
@@ -343,7 +343,7 @@ function RunModeCanvas({
   };
 
   /* ── 显示序列与边 ── */
-  const { items, edges, endAnchor, clusters, missingDefinition, hasFoldableClusters, prunedErrorHubs } = useMemo(() => {
+  const { items, edges, endAnchor, clusters: initialClusters, missingDefinition, hasFoldableClusters, prunedErrorHubs } = useMemo(() => {
     if (routingMode) {
       const { input, stages, llmCalls } = tvd.routingPath;
       const items = layoutItems([input, ...stages].map(raw => ({
@@ -415,8 +415,10 @@ function RunModeCanvas({
     }
     if (isDefinition) {
       const layerEntries = collectLayerEntries(tvd);
+      const hasChain = layerEntries.at(-1)?.attributes?.['ai.orchestration.stage'] === 'dispatch';
       const rawAgents = layerEntries.map((span) => ({
-        defNode: { id: `__layer:${span.id}`, label: span.name },
+        defNode: { id: `__layer:${span.id}`, label: span.attributes?.['ai.orchestration.stage'] === 'dispatch'
+          ? [phrase('业务分发'), span.attributes['ai.agent.name'] || span.name].join(' · ') : span.name },
         span,
         executed: true,
         isRouter: false,
@@ -472,13 +474,13 @@ function RunModeCanvas({
         });
         effectiveDef = foldMeta.def;
       }
-      if (executedOnly && tvd.graphDef.wrapObserved && !rawAgents.length) {
+      if (executedOnly && tvd.graphDef.wrapObserved && (!rawAgents.length || hasChain)) {
         const runs = matchedBusinessRuns(tvd);
         const active = rawNodes.filter(it => it.executed);
         if (runs.length === 1 && active.length === tvd.occ.length) {
           const wrapped = wrapObservedPath(tvd.graphDef, runs[0], active.map(it => ({
             ...it, llmBranches: it.span ? pickSat(it.span) : [],
-          })), callWidth);
+          })), callWidth, rawAgents.map(it => ({ ...it, llmBranches: pickSat(it.span) })));
           if (wrapped) return wrapped;
         }
       }
@@ -519,6 +521,7 @@ function RunModeCanvas({
           return {
             from,
             to,
+            routingOrder: hasChain && items[from].isLayerEntry && (items[to].isLayerEntry || items[to].executed),
             cond: e.cond,
             label: e.label,
             d: e.d,
@@ -567,7 +570,18 @@ function RunModeCanvas({
     () => layoutCanvasPaths(items, edges, endAnchor, collectedMode),
     [items, edges, endAnchor, collectedMode],
   );
-  const viewBox = useMemo(() => computeGraphViewBox(canvas, clusters), [canvas, clusters]);
+  const clusters = useMemo(() => fitGraphClusters(initialClusters, canvas), [initialClusters, canvas]);
+  const showExtraCalls = routingMode || (graphMode && expandAtomic);
+  const extraCalls = useMemo(() => showExtraCalls ? unplacedAiCalls(tvd, items) : [],
+    [showExtraCalls, tvd, items]);
+  const viewBox = useMemo(() => {
+    const bounds = computeGraphViewBox(canvas, clusters);
+    if (!extraCalls.length) return bounds;
+    // 在原画布上方留出独立区域，原有节点、边和回放步骤的坐标不变。
+    const columns = Math.max(1, Math.floor((bounds.vbW - 12) / EXTRA_CALL_PITCH));
+    const height = 32 + Math.ceil(extraCalls.length / columns) * EXTRA_ROW_PITCH;
+    return { ...bounds, columns, minY: bounds.minY - height, vbH: bounds.vbH + height };
+  }, [canvas, clusters, extraCalls]);
 
   const applyFitZoom = React.useCallback(() => {
     if (userZoomed) return;
@@ -603,34 +617,54 @@ function RunModeCanvas({
   };
 
   /* ── 回放序列：逐节点 + 进入该节点的边 + Agent↔LLM 往返 ── */
-  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : [], {
-    sequential: composite || !!endAnchor?.wrapped,
-  })
-    .filter(step => {
+  const buildSteps = () => {
+    const runs = isDefinition ? matchedBusinessRuns(tvd) : [];
+    const visits = runs.length === 1 ? runs[0].executions : null;
+    // Prefer a complete, explicitly ordered execution list to millisecond span order.
+    const observed = visits?.map(v => v.nodeId);
+    const order = observed?.length && runs[0].executionListComplete === true
+      && observed.every(id => tvd.occ.includes(id)) && tvd.occ.every(id => observed.includes(id))
+      ? observed : tvd.occ;
+    return buildReplaySteps(items, edges, isDefinition ? order : [], {
+      sequential: composite || !!endAnchor?.wrapped,
+    }).filter(step => {
       if (step.type !== 'edge') return true;
       const edge = edges[step.idx];
-      return edge && businessEdgeProofIds(tvd, items[edge.from], items[edge.to]).length > 0;
+      return edge && (edge.routingOrder || businessEdgeProofIds(tvd, items[edge.from], items[edge.to]).length > 0);
+    }).flatMap(step => {
+      if (step.type !== 'llm') return [step];
+      const calls = items[step.idx].llmBranches;
+      const { serial } = partitionSerialStub(calls);
+      const index = serial.indexOf(calls[step.llmIdx]);
+      if (index < 0) return [step, { ...step, returning: true }];
+      return index === serial.length - 1 ? [step, { ...step, returning: true, stub: true }] : [step];
     });
+  };
 
   const applyLit = (step) => {
-    document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
-    document.querySelectorAll('#tvd-gsvg .pulse').forEach((x) => x.classList.remove('pulse'));
+    svgRef.current?.querySelectorAll('.runedge').forEach((x) => x.classList.remove('runedge'));
+    svgRef.current?.querySelectorAll('.pulse').forEach((x) => x.classList.remove('pulse'));
     if (!step) return;
     if (step.type === 'edge') {
-      const el = document.querySelector(`#tvd-gsvg [data-edge="${step.idx}"]`);
+      const el = svgRef.current?.querySelector(`[data-edge="${step.idx}"]`);
       if (el) el.classList.add('runedge');
       return;
     }
     if (step.type === 'llm') {
-      const el = document.querySelector(`#tvd-gsvg [data-llm="${step.idx}-${step.llmIdx}"]`);
+      const el = svgRef.current?.querySelector(`[data-llm="${step.idx}-${step.llmIdx}"]`);
       if (el) {
-        el.classList.add('pulse');
-        el.querySelectorAll('.g-edge').forEach((p) => p.classList.add('runedge'));
+        const stub = svgRef.current?.querySelector(`[data-stub-for="${step.idx}"]`);
+        const paths = el.querySelectorAll('.g-edge');
+        const line = step.returning
+          ? (step.stub ? stub : el)?.querySelectorAll('.g-edge')[1]
+          : paths[0] || stub?.querySelector('.g-edge');
+        line?.classList.add('runedge');
+        if (!step.returning) el.classList.add('pulse');
         playTimers.current.push(setTimeout(() => el.classList.remove('pulse'), 700));
       }
       return;
     }
-    const el = document.querySelector(`#tvd-gsvg [data-node="${step.idx}"]`);
+    const el = svgRef.current?.querySelector(`[data-node="${step.idx}"]`);
     if (el) {
       el.classList.add('pulse');
       playTimers.current.push(setTimeout(() => el.classList.remove('pulse'), 700));
@@ -640,8 +674,9 @@ function RunModeCanvas({
   const playAll = () => {
     clearTimers();
     let t = 0;
-    for (const step of buildSteps()) {
-      playTimers.current.push(setTimeout(() => applyLit(step), t));
+    stepSeq.current = -1;
+    for (const [index, step] of buildSteps().entries()) {
+      playTimers.current.push(setTimeout(() => { stepSeq.current = index; applyLit(step); }, t));
       t += 700;
     }
   };
@@ -750,7 +785,7 @@ function RunModeCanvas({
     }
   };
 
-  if (items.length === 0) {
+  if (items.length === 0 && extraCalls.length === 0) {
     return (
       <div className="tvd-gwrap" id="tvd-graphview" data-testid="tvd-graphview"
         data-graph-id={canvasGraphId} data-graph-run-id={canvasGraphRunId}
@@ -785,7 +820,7 @@ function RunModeCanvas({
           {collectedMode && missingSource && <span data-testid="tvd-business-graph-status">{collectedStatusText}</span>}
           <div className="tvd-empty" data-testid="tvd-graph-empty">
             {collectedMode && mode === 'business' && tvd.collectedSpans?.length
-              ? phrase('当前仅有 HTTP 调用，请切换到精简视图或完整视图')
+              ? phrase('当前仅有 HTTP 调用，请选择全部调用')
               : defStatus === 'loading'
                 ? phrase('正在按版本哈希加载图定义…')
                 : childGraphDefinitionUnavailable
@@ -798,6 +833,7 @@ function RunModeCanvas({
   }
 
   const kindsInCanvas = [...new Set([
+    ...extraCalls.map((s) => s.type),
     ...items.map((it) => nodeKind(it)),
     ...items.flatMap((it) => (it.llmBranches || []).map((s) => s.type)),
   ])];
@@ -834,28 +870,10 @@ function RunModeCanvas({
                 </li>
               ))}
             </ol>
-            {defMeta?.contentHash && (
-              <span
-                className="tvd-gcrumb-ver"
-                data-testid="tvd-g-def-version"
-                title={`contentHash: ${defMeta.contentHash}`}
-              >
-                {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
-              </span>
-            )}
           </nav>
         )}
         <div className="tvd-gcommands">
           {modes}
-          {breadcrumbs.length <= 1 && defMeta?.contentHash && (
-            <span
-              className="tvd-gcrumb-ver"
-              data-testid="tvd-g-def-version"
-              title={`contentHash: ${defMeta.contentHash}`}
-            >
-              {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
-            </span>
-          )}
           {routingMode && <span data-testid="tvd-routing-path-title">{phrase('本次路由顺序')}</span>}
           {routingMode && tvd.routingPath.handoff && <span>{phrase('人工客服指引')}</span>}
           {collectedMode && <span data-testid="tvd-collected-title">{phrase('已采集调用')}</span>}
@@ -863,49 +881,24 @@ function RunModeCanvas({
             {collectedStatusText}
           </span>}
           {collectedMode && edges.some(e => e.skipped) && (
-            <span className="tvd-call-bridge">{phrase('虚线跨过已隐藏的 HTTP 调用')}</span>
+            <span className="tvd-call-bridge">{phrase('虚线跨过已隐藏的系统调用')}</span>
           )}
           {missingDefinition && !collectedMode && <span data-testid="tvd-graph-no-definition">{phrase('无图定义')}</span>}
           {composite && <span data-testid="tvd-inference-note">{phrase('虚线为推断展示关系，不计事实路径')}</span>}
-          {graphMode && <button className="tvd-tgl primary" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
-            <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
-            {phrase('观测回放')}
-          </button>}
-          {graphMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title={phrase('按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果')} onClick={playStep} data-testid="tvd-gstep">
-            {phrase('单步回放')}
-          </button>}
-          {(isDefinition || composite) && (
-            <button
-              className={`tvd-tgl${expandAtomic ? ' on' : ' off'}`}
-              id="tvd-gexpand"
-              type="button"
-              title={phrase('把已执行节点内的 LLM/RAG/MCP 子调用画进图（P2-1，默认开）')}
-              aria-pressed={expandAtomic}
-              onClick={onToggleExpandAtomic}
-              data-testid="tvd-gexpand"
-            >
-              {phrase('展开原子步骤')}
-            </button>
-          )}
           {isDefinition && onToggleExecutedOnly && (
-            <button
-              className={`tvd-tgl${executedOnly ? ' on' : ' off'}`}
-              id="tvd-gexecuted-only"
-              type="button"
-              title={phrase('隐藏未执行的静态图定义分支，与结构树对齐；关闭可查看完整图定义')}
-              aria-pressed={executedOnly}
-              onClick={onToggleExecutedOnly}
-              data-testid="tvd-gexecuted-only"
-            >
-              {phrase('仅看已执行')}
-            </button>
+            <div className="tvd-call-modes" role="group" aria-label={phrase('运行视图模式')}>
+              <button type="button" data-testid="tvd-gfull" aria-pressed={!executedOnly}
+                onClick={() => { if (executedOnly) onToggleExecutedOnly(); }}>{phrase('完整视图')}</button>
+              <button type="button" data-testid="tvd-gexecuted-only" aria-pressed={executedOnly}
+                onClick={() => { if (!executedOnly) onToggleExecutedOnly(); }}>{phrase('仅当前分支视图')}</button>
+            </div>
           )}
           {isDefinition && !executedOnly && (hasFoldableClusters || (prunedErrorHubs && prunedErrorHubs.length > 0)) && (
             <button
               className={`tvd-tgl${foldBranches ? ' on' : ' off'}`}
               id="tvd-gfold-branches"
               type="button"
-              title={phrase('折叠未执行的连续子分支并简化未触发异常汇合连线；点击单个分支胶囊也可原地展开')}
+              title={phrase('折叠未执行的连续子分支并简化未触发异常汇合连线；点击未执行分支可原地展开')}
               aria-pressed={foldBranches}
               onClick={() => {
                 setFoldBranches((v) => !v);
@@ -916,6 +909,13 @@ function RunModeCanvas({
               {phrase('智能折叠分支')}
             </button>
           )}
+          {graphMode && <button className="tvd-tgl" id="tvd-replay" type="button" onClick={playAll} data-testid="tvd-replay">
+            <span dangerouslySetInnerHTML={{ __html: '<svg class="tvd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5l9 5.5-9 5.5z"/></svg>' }} />
+            {phrase('观测回放')}
+          </button>}
+          {graphMode && <button className="tvd-tgl" id="tvd-gstep" type="button" title={phrase('按展示顺序浏览已采集节点；仅高亮有业务证据的边，不表示串行因果')} onClick={playStep} data-testid="tvd-gstep">
+            {phrase('单步回放')}
+          </button>}
           <div className="tvd-menu-wrap" id="tvd-save-wrap">
             <button
               className="tvd-tgl"
@@ -986,6 +986,7 @@ function RunModeCanvas({
       {isDefinition && <RunEvidenceSummary tvd={tvd} />}
       <div className="tvd-gbody">
         <GraphCanvas
+          extraCalls={extraCalls}
           items={items}
           edges={canvas.routedEdges}
           tvd={tvd}
@@ -1090,7 +1091,9 @@ function absentNodeLabel(tvd, nodeId, owner) {
 
 function nodeKind(item) {
   if (item.isRouter) return 'router';
+  if (item.isLayerEntry && item.span?.type === 'llm') return 'llm';
   if (item.isOrch) return 'agent';
+  if (item.span?.attributes?.['ai.orchestration.stage'] === 'dispatch') return 'agent';
   if (item.isLayerEntry || (item.span && isLayerEntrySpan(item.span))) return 'layer';
   if (item.atomic) return item.span.type;
   if (item.defNode) return item.span ? item.span.type : 'node';
@@ -1099,6 +1102,7 @@ function nodeKind(item) {
 
 function canvasNodeLabel(it) {
   if (it.isOrch) return it.defNode?.label || phrase('编排');
+  if (it.isLayerEntry && it.span?.attributes?.['ai.orchestration.stage'] === 'dispatch') return it.defNode.label;
   if (it.isLayerEntry) return it.span?.name || it.defNode?.label || it.defNode?.id;
   if (it.span?.type === 'llm') return it.span.model || it.span.name;
   if (it.span?.nodeId) return it.span.nodeId;
@@ -1119,7 +1123,7 @@ function canvasEndpointId(it) {
   return canvasNodeId(it) || it.span?.name;
 }
 
-const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'cache', 'queue', 'request', 'internal', 'other'];
+const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'gateway', 'cache', 'queue', 'request', 'internal', 'other'];
 
 function presentKinds(kinds) {
   return KIND_CHIP_ORDER
@@ -1131,7 +1135,11 @@ function presentKinds(kinds) {
     });
 }
 
+const EXTRA_CALL_PITCH = 208;
+const EXTRA_ROW_PITCH = 52;
+
 function GraphCanvas({
+  extraCalls,
   items, edges, tvd, sourceTvd, total, selectedId, selIdx, onSelect,
   onDrillIntoRun, onNavigateRun, subflowMenu, onOpenSubflowMenu, onCloseSubflowMenu,
   onHoverSpan, onExpandCluster, colorMode, hiddenKinds,
@@ -1312,6 +1320,37 @@ function GraphCanvas({
             </marker>
           </defs>
 
+          {extraCalls.length > 0 && (
+            <g data-testid="tvd-extra-calls" transform={`translate(12 ${minY + 16})`}>
+              <text className="g-elabel">{phrase('图外调用')}
+                <title>{phrase('同一链路中的独立调用，未关联到当前工作流节点')}</title>
+              </text>
+              {extraCalls.map((call, i) => {
+                const kind = TVD_KIND[call.type];
+                const control = call.attributes?.['ai.model.role'] === 'control'
+                  ? [phrase('中控'), call.attributes['ai.control.layer']].filter(Boolean).join(' ') : null;
+                const label = call.model || call.name;
+                const sub = [control, phrase(kind.label), fmtD(displayDuration(call, tvd))].filter(Boolean).join(' · ');
+                const off = hidden.has(call.type);
+                return (
+                  <g key={call.id} role="button" tabIndex={off ? -1 : 0} aria-label={`${sub} ${label}`}
+                    className={`g-node gnodedata${selectedId === call.id ? ' selg' : ''}${off ? ' legend-hide' : ''}`}
+                    data-kind={call.type} data-span-id={call.id}
+                    transform={`translate(${(i % viewBox.columns) * EXTRA_CALL_PITCH} ${10 + Math.floor(i / viewBox.columns) * EXTRA_ROW_PITCH})`}
+                    onClick={() => onSelect(call.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(call.id); }
+                    }}
+                    onMouseEnter={(e) => onHoverSpan(call, e)} onMouseLeave={() => onHoverSpan(null)}>
+                    <title>{`${label} · ${sub}`}</title>
+                    <rect className="g-box" width={EXTRA_CALL_PITCH - 12} height="42" rx="8" stroke={kind.c} fill="#fff" />
+                    <text className="g-nlabel" x="9" y="17">{fitText(label, EXTRA_CALL_PITCH - 30, 12)}</text>
+                    <text className="g-nsub" x="9" y="33" fill={kind.c}>{fitText(sub, EXTRA_CALL_PITCH - 30, 10.5)}</text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
           {/* GRAPH_RUN 虚线框（定义节点或复合路径的已执行图，不含 L0/L1/编排） */}
           {(clusters || []).map((cluster, ci) => (
             <g key={`cluster-${ci}-${cluster.label || ci}`} data-testid="tvd-g-cluster" pointerEvents="none">
@@ -1380,7 +1419,8 @@ function GraphCanvas({
                   data-from={fromId || undefined}
                   data-to={toId || undefined}
                   data-edge-state={e.routingOrder ? 'ROUTING_ORDER' : e.skipped ? 'COLLECTED_ANCESTOR' : collectedMode ? 'COLLECTED_PARENT' : observed ? 'OBSERVED' : inferred ? 'INFERRED' : 'UNKNOWN'}
-                  data-skipped-http={e.skipped || undefined}
+                  data-skipped-http={(e.skipped - (e.gateways || 0)) || undefined}
+                  data-skipped-gateway={e.gateways || undefined}
                   strokeDasharray={inferred || e.routingOrder || e.skipped ? '5 4' : undefined}
                   data-evidence-count={proofIds.length || undefined}
                   data-skip={e.skip || undefined}
@@ -1388,7 +1428,7 @@ function GraphCanvas({
                   className={`g-edge${observed ? ' observed' : ''}${e.cond ? ' cond' : ''}${unused ? ' unused' : ''}${e.backedge ? ' back' : ''}${e.skip ? ' skip' : ''}${itemHidden(a) || itemHidden(b) ? ' legend-hide' : ''}`}
                   d={e.d}
                   markerEnd={e.backedge && !unused ? 'url(#tvdarr-back)' : 'url(#tvdarr)'}
-                ><title>{e.routingOrder ? phrase('同一请求的路由阶段顺序') : e.skipped ? phrase('跨过 {0} 个 HTTP 调用，仅表示祖先关系', [e.skipped]) : collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : inferred ? '推断展示关系；不计事实路径，不参与业务边回放' : '定义关系；尚无业务转移证据'}</title></path>
+                ><title>{e.routingOrder ? phrase('同一请求的路由阶段顺序') : e.skipped ? phrase('跨过 {0} 个系统调用，仅表示祖先关系', [e.skipped]) : collectedMode ? '原始 parentSpanId 关系，非业务步骤证据' : observed ? `已观测业务转移；证据 ${proofIds.join(', ')}` : inferred ? '推断展示关系；不计事实路径，不参与业务边回放' : '定义关系；尚无业务转移证据'}</title></path>
               </g>
             );
           })}
@@ -1524,7 +1564,7 @@ function GraphCanvas({
               : [];
             const hasSubflows = childRuns.length > 0 && !collectedMode;
             const subflowLabel = childRuns.length === 1
-              ? phrase('展开子流程')
+              ? phrase('进入子流程')
               : phrase('子流程 ×{0}', [childRuns.length]);
             const subflowBadgeW = childRuns.length === 1 ? 68 : Math.max(66, Math.ceil(textWidthPx(subflowLabel, 10) + 14));
             const triggerSubflow = (e) => {
@@ -1559,6 +1599,7 @@ function GraphCanvas({
                 className={`g-node gnodedata${selected ? ' selg' : ''}${kindHidden ? ' legend-hide' : ''}`}
                 data-kind={kindKey}
                 data-nodeid={nodeIdAttr}
+                data-span-id={sp?.id}
                 data-unknown={absent && absent.attr === 'unknown' ? '' : undefined}
                 data-observed={absent && absent.attr === 'observed' ? '' : undefined}
                 data-unexecuted={absent && absent.attr === 'unexecuted' ? '' : undefined}
@@ -1568,7 +1609,7 @@ function GraphCanvas({
                 aria-label={`${phrase(k.label)} ${displayName}`}
                 onClick={canInspect ? inspect : undefined}
                 onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && canInspect) { e.preventDefault(); inspect(); } }}
-                onMouseEnter={(e) => { if (sp) onHoverSpan(sp, e); }}
+                onMouseEnter={(e) => { if (sp) onHoverSpan(sp, e, it.prunedErrorExits); }}
                 onMouseLeave={() => onHoverSpan(null)}
                 style={{ cursor: canInspect ? 'pointer' : 'default' }}
               >
@@ -1612,14 +1653,6 @@ function GraphCanvas({
                     </text>
                   </>
                 )}
-                {it.prunedErrorExits && !isRouter && (
-                  <g className="g-exit-badge" data-testid="tvd-g-exit-badge" pointerEvents="none">
-                    <rect x={it.x + NODE_W - 56} y={it.y + NODE_H - 13} width={52} height={14} rx="7" />
-                    <text x={it.x + NODE_W - 30} y={it.y + NODE_H - 3} textAnchor="middle">
-                      {`↘ ${it.prunedErrorExits.length} 出口`}
-                    </text>
-                  </g>
-                )}
                 {hasSubflows && (
                   <g
                     className={`g-subflow-badge${isMenuOpen ? ' open' : ''}`}
@@ -1631,7 +1664,7 @@ function GraphCanvas({
                     aria-haspopup={childRuns.length > 1 ? 'menu' : undefined}
                     aria-expanded={childRuns.length > 1 ? isMenuOpen : undefined}
                     aria-label={childRuns.length === 1
-                      ? phrase('展开子流程 {0}', [childRuns[0].label])
+                      ? phrase('进入子流程 {0}', [childRuns[0].label])
                       : phrase('选择子流程实例（共 {0} 次）', [childRuns.length])}
                     onClick={triggerSubflow}
                     onKeyDown={(e) => {
@@ -1685,7 +1718,7 @@ function GraphCanvas({
               drawn.push(
                 <g
                   key={`stub-${it.idx}`}
-                  data-testid="tvd-g-stub"
+                  data-testid="tvd-g-stub" data-stub-for={it.idx}
                   data-llm-attach="stub"
                   className={satHidden ? 'legend-hide' : undefined}
                   pointerEvents="none"
@@ -1717,7 +1750,13 @@ function GraphCanvas({
             });
             rest.forEach((llm, i) => {
               const box = satelliteBoxForAttach(parent, restAttach, i);
-              const paths = llmRoundTripPaths(it, box, restAttach, i);
+              // Skill descendants share its column. Start their connectors at the
+              // recorded Skill, never at the containing workflow node.
+              const owner = rest.findIndex(s => s.type === 'skill' && s.id && s.id === llm.parentId);
+              const skillBox = owner >= 0 && owner < i ? satelliteBoxForAttach(parent, restAttach, owner) : null;
+              const paths = skillBox
+                ? llmRoundTripPaths(skillBox, box, { mode: 'below' }, i - owner - 1)
+                : llmRoundTripPaths(it, box, restAttach, i);
               // Secondary below-node branches can meet a business return at the shoulder.
               const trips = restAttach.mode === 'below' && i > 0
                 ? paths.map((path, j) => separateInteriorRail(path, graphPaths, obstacles, paths.filter((_, k) => j !== k)))
@@ -1871,12 +1910,15 @@ function renderSatellite({ it, llm, i, box, trips, attach, tvd, hidden, itemHidd
   const satHidden = itemHidden(it) || hidden.has(llm.type);
   const label = llm.type === 'llm' ? llm.model || llm.name : llm.name;
   const llmDur = displayDuration(llm, tvd);
-  const llmSub = `${phrase(k.label)} · ${fmtD(llmDur)}`;
+  const role = llm.attributes?.['ai.model.role'] === 'control'
+    ? [phrase('中控'), llm.attributes['ai.control.layer']].filter(Boolean).join(' ') : phrase(k.label);
+  const llmSub = `${role} · ${fmtD(llmDur)}`;
   return (
     <g
       key={`llm-${llm.id}`}
       className={`g-node gnodedata${satHidden ? ' legend-hide' : ''}`}
       data-kind={llm.type}
+      data-span-id={llm.id}
       data-llm-branch="true"
       data-llm-attach={stub ? 'stub' : attach.mode}
       data-llm-side={attach.side}
@@ -1918,8 +1960,8 @@ function llmRoundTripPaths(parent, box, attach, index) {
       `M ${tip},${mid + 8} L ${tip - gap},${mid + 8} L ${tip - gap},${y + 8} L ${x},${y + 8}`,
     ];
   }
-  const y = parent.y + NODE_H;
-  const cx = parent.x + NODE_W / 2;
+  const y = parent.y + (parent.h || NODE_H);
+  const cx = parent.x + (parent.w || NODE_W) / 2;
   if (!index) {
     return [
       `M ${cx - 10},${y} L ${cx - 10},${box.y}`,

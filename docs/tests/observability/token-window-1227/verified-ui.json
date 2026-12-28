@@ -1,0 +1,266 @@
+{
+  "credit-card-jiuwen-java": {
+    "window": {
+      "from": "2026-12-26T04:35:00Z",
+      "to": "2026-12-27T04:35:00Z"
+    },
+    "scope": "信用卡服务\n信用卡服务",
+    "tabs": {
+      "agent": "模型调用\n241\n平均耗时\n2,245.42 ms\n错误率\n0%\n总 Token 用量\n645,738",
+      "llm": "模型调用\n241\n平均耗时\n2,245.42 ms\n错误率\n0%\n总 Token 用量\n645,738",
+      "usagePageText": "所选时段模型用量\n输入 Token\n634,348\n输出 Token\n11,390\n合计 Token\n645,738\n输入与输出占比\n输入 Token\n98.24%\n输出 Token\n1.76%\n\n按模型调用记录累计"
+    },
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 241,
+      "physicalAttempts": 241,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 241,
+      "latencyP50Ms": 1649,
+      "latencyP95Ms": 4895,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 241,
+        "totalCalls": 241,
+        "ratio": 1.0,
+        "label": "241/241",
+        "measuredCount": 241,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 634348,
+      "outputTokens": 11390,
+      "totalTokens": 645738,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "responses": [
+      {
+        "dim": "agent",
+        "total": 645738,
+        "calls": 241,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "agent",
+          "systemKey": "credit-card-jiuwen-java"
+        }
+      },
+      {
+        "dim": "agent",
+        "total": 645738,
+        "calls": 241,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "agent",
+          "systemKey": "credit-card-jiuwen-java"
+        }
+      },
+      {
+        "dim": "llm",
+        "total": 645738,
+        "calls": 241,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "llm",
+          "systemKey": "credit-card-jiuwen-java"
+        }
+      },
+      {
+        "dim": "llm",
+        "total": 645738,
+        "calls": 241,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "llm",
+          "systemKey": "credit-card-jiuwen-java"
+        }
+      }
+    ]
+  },
+  "mbank-demo": {
+    "window": {
+      "from": "2026-12-26T04:35:00Z",
+      "to": "2026-12-27T04:35:00Z"
+    },
+    "scope": "手机银行-Spring AI\n手机银行-Spring AI",
+    "tabs": {
+      "agent": "模型调用\n8\n平均耗时\n1,965 ms\n错误率\n0%\n总 Token 用量\n9,542",
+      "llm": "模型调用\n8\n平均耗时\n1,965 ms\n错误率\n0%\n总 Token 用量\n9,542",
+      "usagePageText": "所选时段模型用量\n输入 Token\n8,895\n输出 Token\n647\n合计 Token\n9,542\n输入与输出占比\n输入 Token\n93.22%\n输出 Token\n6.78%\n\n按模型调用记录累计"
+    },
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 8,
+      "physicalAttempts": 8,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 8,
+      "latencyP50Ms": 1530,
+      "latencyP95Ms": 3355,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 8,
+        "totalCalls": 8,
+        "ratio": 1.0,
+        "label": "8/8",
+        "measuredCount": 8,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 8895,
+      "outputTokens": 647,
+      "totalTokens": 9542,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "responses": [
+      {
+        "dim": "agent",
+        "total": 9542,
+        "calls": 8,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "agent",
+          "systemKey": "mbank-demo"
+        }
+      },
+      {
+        "dim": "agent",
+        "total": 9542,
+        "calls": 8,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "agent",
+          "systemKey": "mbank-demo"
+        }
+      },
+      {
+        "dim": "llm",
+        "total": 9542,
+        "calls": 8,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "llm",
+          "systemKey": "mbank-demo"
+        }
+      },
+      {
+        "dim": "llm",
+        "total": 9542,
+        "calls": 8,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "llm",
+          "systemKey": "mbank-demo"
+        }
+      }
+    ]
+  },
+  "mobile-bank-jiuwen-java": {
+    "window": {
+      "from": "2026-12-26T04:35:00Z",
+      "to": "2026-12-27T04:35:00Z"
+    },
+    "scope": "手机银行-openJiuwen\n手机银行-openJiuwen",
+    "tabs": {
+      "agent": "模型调用\n12\n平均耗时\n7,848.17 ms\n错误率\n0%\n总 Token 用量\n18,150",
+      "llm": "模型调用\n12\n平均耗时\n7,848.17 ms\n错误率\n0%\n总 Token 用量\n18,150",
+      "usagePageText": "所选时段模型用量\n输入 Token\n11,913\n输出 Token\n6,237\n合计 Token\n18,150\n输入与输出占比\n输入 Token\n65.64%\n输出 Token\n34.36%\n\n按模型调用记录累计"
+    },
+    "summary": {
+      "kind": "GENERATION",
+      "logicalCalls": 12,
+      "physicalAttempts": 12,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 12,
+      "latencyP50Ms": 3259,
+      "latencyP95Ms": 32580,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 12,
+        "totalCalls": 12,
+        "ratio": 1.0,
+        "label": "12/12",
+        "measuredCount": 12,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 11913,
+      "outputTokens": 6237,
+      "totalTokens": 18150,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "responses": [
+      {
+        "dim": "agent",
+        "total": 18150,
+        "calls": 12,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "agent",
+          "systemKey": "mobile-bank-jiuwen-java"
+        }
+      },
+      {
+        "dim": "agent",
+        "total": 18150,
+        "calls": 12,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "agent",
+          "systemKey": "mobile-bank-jiuwen-java"
+        }
+      },
+      {
+        "dim": "llm",
+        "total": 18150,
+        "calls": 12,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "llm",
+          "systemKey": "mobile-bank-jiuwen-java"
+        }
+      },
+      {
+        "dim": "llm",
+        "total": 18150,
+        "calls": 12,
+        "params": {
+          "from": "2026-12-26T04:35:00Z",
+          "to": "2026-12-27T04:35:00Z",
+          "dimension": "llm",
+          "systemKey": "mobile-bank-jiuwen-java"
+        }
+      }
+    ]
+  }
+}

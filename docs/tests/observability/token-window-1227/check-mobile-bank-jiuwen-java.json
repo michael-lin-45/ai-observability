@@ -1,0 +1,136 @@
+{
+  "system": "mobile-bank-jiuwen-java",
+  "session": "s248b7534d8ce",
+  "window": {
+    "from": "2026-12-27T04:31:27.662Z",
+    "to": "2026-12-27T04:32:32.663Z"
+  },
+  "turns": [
+    {
+      "trace": "e5a1956d87dcf766f7460f6926707c61",
+      "intent": "BILL_ACCOUNT_QUERY",
+      "sessionTokens": 2207,
+      "technical": "OK",
+      "state": "COMPLETED",
+      "split": null,
+      "models": [
+        {
+          "span": "a1f324be9e147223",
+          "input": 2091,
+          "output": 116
+        }
+      ],
+      "spans": 11,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "ee8b5b58d9b773ade7015c06bbecd21a",
+      "intent": "TRANSFER",
+      "sessionTokens": 3327,
+      "technical": "OK",
+      "state": "WAITING_USER",
+      "split": null,
+      "models": [
+        {
+          "span": "90ba8b7f313e8c66",
+          "input": 1928,
+          "output": 60
+        },
+        {
+          "span": "9882ad08f2da7e2e",
+          "input": 319,
+          "output": 1020
+        }
+      ],
+      "spans": 11,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "b2f13e85e799570046636c9f1e95255d",
+      "intent": "TRANSFER",
+      "sessionTokens": 3210,
+      "technical": "OK",
+      "state": "WAITING_USER",
+      "split": null,
+      "models": [
+        {
+          "span": "35082bbe5341b62a",
+          "input": 279,
+          "output": 87
+        },
+        {
+          "span": "29f258318bcbef82",
+          "input": 322,
+          "output": 2522
+        }
+      ],
+      "spans": 10,
+      "missingParentCount": 0
+    }
+  ],
+  "sessionTokens": 8744,
+  "generation": {
+    "logicalCalls": 5,
+    "inputTokens": 4939,
+    "outputTokens": 3805,
+    "totalTokens": 8744,
+    "totalTokensStatus": "COMPLETE"
+  },
+  "aux": {},
+  "agent": {
+    "kpis": {
+      "totalCalls": 5,
+      "avgLatency": 10465.6,
+      "errorRate": 0.0,
+      "totalTokens": 8744,
+      "inputTokens": 4939,
+      "outputTokens": 3805
+    },
+    "rows": [
+      {
+        "agent": "mobile-bank-jiuwen-java/TRANSFER",
+        "calls": 2,
+        "inputTokens": 641,
+        "outputTokens": 3542,
+        "totalTokens": 4183,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "mobile-bank-jiuwen-java/ContextRouter",
+        "calls": 1,
+        "inputTokens": 279,
+        "outputTokens": 87,
+        "totalTokens": 366,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "mobile-bank-jiuwen-java/SubGraphRouter",
+        "calls": 2,
+        "inputTokens": 4019,
+        "outputTokens": 176,
+        "totalTokens": 4195,
+        "tokenSource": "COLLECTED_CALLS"
+      }
+    ]
+  },
+  "llm": {
+    "kpis": {
+      "totalCalls": 5,
+      "avgLatency": 10465.6,
+      "errorRate": 0.0,
+      "totalTokens": 8744,
+      "inputTokens": 4939,
+      "outputTokens": 3805
+    },
+    "rows": [
+      {
+        "agent": "mobile-bank-jiuwen-java/sensenova-6.8-flash-lite",
+        "calls": 5,
+        "inputTokens": 4939,
+        "outputTokens": 3805,
+        "totalTokens": 8744,
+        "tokenSource": "COLLECTED_CALLS"
+      }
+    ]
+  }
+}

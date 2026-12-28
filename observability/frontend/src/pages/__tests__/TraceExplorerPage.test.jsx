@@ -162,3 +162,18 @@ test('StrictMode mount replay cancels the rehearsal request and leaves one activ
   expect(api.fetchTraces.mock.calls.filter(([params]) => !params.signal.aborted)).toHaveLength(1);
   await waitFor(() => expect(screen.queryByText('加载中...')).toBeNull());
 });
+
+test('keeps the current drawer mounted while loading the next authorized detail', async () => {
+  let finish;
+  api.fetchTraces.mockResolvedValue({ content: [], totalElements: 0 });
+  api.fetchTraceDetail.mockResolvedValueOnce({ traceId: 'trace-1', spanTree: [] })
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<TraceExplorerPage />);
+  const drawer = await screen.findByTestId('trace-drawer');
+  fireEvent.click(screen.getByText('打开 Trace'));
+  expect(screen.getByTestId('trace-drawer')).toBe(drawer);
+  expect(drawer).toHaveTextContent('trace-1');
+  finish({ traceId: 'manual-trace', spanTree: [] });
+  await waitFor(() => expect(drawer).toHaveTextContent('manual-trace'));
+  expect(screen.getByTestId('trace-drawer')).toBe(drawer);
+});

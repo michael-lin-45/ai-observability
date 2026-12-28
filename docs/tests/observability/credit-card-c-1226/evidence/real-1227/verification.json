@@ -1,0 +1,107 @@
+{
+  "activeCatalog": {
+    "versionCode": "2026-12-12.1",
+    "state": "ACTIVE",
+    "contentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+    "rowCount": 99,
+    "publishedAt": null
+  },
+  "demoLauncherSHA256": "cb5fa1248f476d727cdb3d01059b5a21f5120ee0c5a5642ed9dab31cbe605d9a",
+  "checks": {
+    "rag": {
+      "result": "Tests run: 13, Failures: 0, Errors: 0, Skipped: 0",
+      "sha256": "11a06d15bb088d9c9a2f5c686142d32291116e14b4df44bc14feb5b22d25f303"
+    },
+    "ui-tests": {
+      "result": "Ran 19 tests",
+      "sha256": "f420f3c712dbd47eed7798194f9040456cf3d02c50bb3219e36c16788dcb5cbe"
+    },
+    "contract": {
+      "result": "Ran 24 tests",
+      "sha256": "3629bcc1db4912db0aeab497d1261f8802579fbed0a367452a60ac0905012b47"
+    },
+    "ui-build": {
+      "result": "built in 9.70s",
+      "sha256": "0d04e59ce3577caddf21afc6118474e79bfb7e09934d9f077bc4eb0c17c04b48"
+    },
+    "aux-ui": {
+      "result": "12 passed (12)",
+      "sha256": "445715cdd61a484f352b558f975c20b0ff55e689b0b532b56bffeba4a7ecb430"
+    },
+    "split": {
+      "result": "8 Java entries checked",
+      "sha256": "21671742366ac92f0d9764be68178ba8735e66985b4372524d92d7e1f1fb035b"
+    }
+  },
+  "browser": {
+    "S2": {
+      "rc": 0,
+      "read": 0,
+      "start": 1798342830.5201805,
+      "end": 1798342893.6817615
+    },
+    "F2": {
+      "rc": 0,
+      "read": 0,
+      "start": 1798343045.094706,
+      "end": 1798343309.1353407
+    },
+    "V0": {
+      "rc": 0,
+      "read": 0,
+      "start": 1798342893.7076662,
+      "end": 1798342914.983496
+    },
+    "V1": {
+      "rc": 0,
+      "read": 0,
+      "start": 1798342914.9901748,
+      "end": 1798342937.9668474
+    },
+    "V2": {
+      "rc": 0,
+      "read": 0,
+      "start": 1798342937.970471,
+      "end": 1798342964.152248
+    },
+    "V3": {
+      "rc": 0,
+      "read": 0,
+      "start": 1798343576.23191,
+      "end": 1798343596.191374
+    },
+    "D2": {
+      "rc": 0,
+      "read": 0,
+      "start": 1798343596.2456658,
+      "end": 1798343632.9777472
+    },
+    "S3": {
+      "rc": 0,
+      "read": 0,
+      "start": 1798344245.8270614,
+      "end": 1798344318.2481203
+    },
+    "combined": "combined 0 4s",
+    "drill": "drill 0 40s",
+    "tiles-final": "tiles-final 0 80s"
+  },
+  "visibility": [
+    [
+      "mbank_result_card_impression",
+      50
+    ],
+    [
+      "mbank_result_card_impression",
+      100
+    ]
+  ],
+  "failedFirstAttempt": {
+    "S": {
+      "turn": 3,
+      "traceId": "174187b0b606216ee6dee91974f8f4f2",
+      "readExit": 1
+    },
+    "F": "SSE body capture interrupted after one successful turn"
+  }
+}

@@ -11,6 +11,9 @@ public class TraceListVO {
     private String sessionId;
     private String intent;
     private String intentSequence;
+    private String finalIntent;
+    public String getFinalIntent() { return finalIntent; }
+    public void setFinalIntent(String finalIntent) { this.finalIntent = finalIntent; }
     private String agentChain;
     private boolean difyWorkflow;
     private String workflowName;

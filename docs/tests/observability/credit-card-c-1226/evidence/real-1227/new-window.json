@@ -1,0 +1,774 @@
+{
+  "window": {
+    "from": "2026-12-27T03:50:00Z",
+    "to": "2026-12-27T03:55:00Z",
+    "step": "5m"
+  },
+  "capturedAt": "2026-12-27T03:55:22.226256+00:00",
+  "metrics": {
+    "USG-001": {
+      "metricId": "USG-001",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 3.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-002": {
+      "metricId": "USG-002",
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 8.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-003": {
+      "metricId": "USG-003",
+      "status": "FRESH",
+      "source": "sql",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 10.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-006": {
+      "metricId": "USG-006",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.6666666666666666,
+          "count": 3.0,
+          "sum": 2.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-011": {
+      "metricId": "USG-011",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 3.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-014": {
+      "metricId": "USG-014",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 1.0,
+          "count": 5.0,
+          "sum": 5.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-015": {
+      "metricId": "USG-015",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "count": 5.0,
+          "sum": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-016": {
+      "metricId": "USG-016",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 2.6666666666666665,
+          "count": 3.0,
+          "sum": 8.0,
+          "tags": {}
+        }
+      ]
+    },
+    "USG-017": {
+      "metricId": "USG-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 5.0,
+          "count": 2.0,
+          "sum": 10.0,
+          "tags": {}
+        }
+      ]
+    },
+    "RUN-001": {
+      "metricId": "RUN-001",
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 4566.6,
+          "count": 10.0,
+          "sum": 45666.0,
+          "p95": 9500.0,
+          "tags": {}
+        }
+      ]
+    },
+    "RUN-003": {
+      "metricId": "RUN-003",
+      "status": "FRESH",
+      "source": "sql",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 3811.3491999999997,
+          "count": 10.0,
+          "sum": 38113.492,
+          "p95": 9500.0,
+          "tags": {}
+        }
+      ]
+    },
+    "RUN-016": {
+      "metricId": "RUN-016",
+      "status": "NO_DATA",
+      "source": "settled-turn-push-v1",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "RUN-017": {
+      "metricId": "RUN-017",
+      "status": "FRESH",
+      "source": "sql",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "RUN-025": {
+      "metricId": "RUN-025",
+      "status": "FRESH",
+      "source": "sql-fallback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 4566.6,
+          "count": 10.0,
+          "sum": 45666.0,
+          "p95": 9500.0,
+          "tags": {}
+        }
+      ]
+    },
+    "AGT-002": {
+      "metricId": "AGT-002",
+      "status": "NO_DATA",
+      "source": "settled-turn-push-v1",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "BUS-001": {
+      "metricId": "BUS-001",
+      "status": "NO_DATA",
+      "source": "sql",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "BUS-002": {
+      "metricId": "BUS-002",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-003": {
+      "metricId": "BUS-003",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "count": 10.0,
+          "sum": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-007": {
+      "metricId": "BUS-007",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-008": {
+      "metricId": "BUS-008",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.015151515151515152,
+          "count": 66.0,
+          "sum": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "BUS-019": {
+      "metricId": "BUS-019",
+      "status": "FRESH",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {
+            "business_type": "local_deal"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {
+            "business_type": "marketing"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {
+            "business_type": "points_mall"
+          }
+        }
+      ]
+    },
+    "QLT-027": {
+      "metricId": "QLT-027",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "count": 10.0,
+          "sum": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-011": {
+      "metricId": "QLT-011",
+      "status": "FRESH",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 3,
+      "totalRawPoints": 3,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {
+            "business_type": "local_deal"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {
+            "business_type": "marketing"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {
+            "business_type": "points_mall"
+          }
+        }
+      ]
+    },
+    "RUN-006": {
+      "metricId": "RUN-006",
+      "status": "FRESH",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 2,
+      "totalRawPoints": 2,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 760.3832,
+          "count": 1.0526315789473684,
+          "sum": 800.4033684210526,
+          "p95": 987.5,
+          "tags": {
+            "query_type": "knn",
+            "vector_store": "elasticsearch",
+            "business_type": "marketing",
+            "top_k": "10"
+          }
+        },
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 150.79760000000005,
+          "count": 1.0526315789473684,
+          "sum": 158.7343157894737,
+          "p95": 242.5,
+          "tags": {
+            "query_type": "knn",
+            "vector_store": "elasticsearch",
+            "business_type": "points_mall",
+            "top_k": "10"
+          }
+        }
+      ]
+    },
+    "RUN-007": {
+      "metricId": "RUN-007",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "RUN-008": {
+      "metricId": "RUN-008",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "AGT-020": {
+      "metricId": "AGT-020",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "QLT-024": {
+      "metricId": "QLT-024",
+      "status": "NO_DATA",
+      "source": "prometheus",
+      "unit": null,
+      "reason": null,
+      "pointCount": 0,
+      "totalRawPoints": 0,
+      "points": []
+    },
+    "BUS-017": {
+      "metricId": "BUS-017",
+      "status": "FRESH",
+      "source": "business-event",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.058823529411764705,
+          "count": 17.0,
+          "sum": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-021": {
+      "metricId": "QLT-021",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 1.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-022": {
+      "metricId": "QLT-022",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-023": {
+      "metricId": "QLT-023",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 0.1,
+          "count": 10.0,
+          "tags": {}
+        }
+      ]
+    },
+    "QLT-031": {
+      "metricId": "QLT-031",
+      "status": "FRESH",
+      "source": "answer-feedback",
+      "unit": null,
+      "reason": null,
+      "pointCount": 1,
+      "totalRawPoints": 1,
+      "points": [
+        {
+          "timestamp": "2026-12-27T03:55:00Z",
+          "value": 1.0,
+          "count": 1.0,
+          "sum": 1.0,
+          "tags": {}
+        }
+      ]
+    }
+  },
+  "groups": {
+    "GENERATION": {
+      "kind": "GENERATION",
+      "logicalCalls": 42,
+      "physicalAttempts": 42,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 42,
+      "latencyP50Ms": 1650,
+      "latencyP95Ms": 4447,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 42,
+        "totalCalls": 42,
+        "ratio": 1.0,
+        "label": "42/42",
+        "measuredCount": 42,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 112538,
+      "outputTokens": 2264,
+      "totalTokens": 114802,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "EMBEDDING": {
+      "kind": "EMBEDDING",
+      "logicalCalls": 2,
+      "physicalAttempts": 2,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 2,
+      "latencyP50Ms": 428,
+      "latencyP95Ms": 495,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 2,
+        "totalCalls": 2,
+        "ratio": 1.0,
+        "label": "2/2",
+        "measuredCount": 2,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 23,
+      "outputTokens": 0,
+      "totalTokens": 23,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "RERANK": {
+      "kind": "RERANK",
+      "logicalCalls": 0,
+      "physicalAttempts": 0,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": null,
+      "latencySamples": 0,
+      "latencyP50Ms": null,
+      "latencyP95Ms": null,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 0,
+        "totalCalls": 0,
+        "ratio": null,
+        "label": "0/0",
+        "measuredCount": 0,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": null,
+      "outputTokens": null,
+      "totalTokens": null,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "UNREPORTED",
+      "unit": null
+    },
+    "RECOMMENDATION": {
+      "kind": "RECOMMENDATION",
+      "logicalCalls": 3,
+      "physicalAttempts": 3,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 3,
+      "latencyP50Ms": 576,
+      "latencyP95Ms": 585,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 3,
+        "totalCalls": 3,
+        "ratio": 1.0,
+        "label": "3/3",
+        "measuredCount": 3,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 195,
+      "outputTokens": 270,
+      "totalTokens": 465,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    }
+  },
+  "overview": {
+    "generatedAt": "2026-12-27T03:50:16.115043Z",
+    "window": {
+      "range": "24h",
+      "step": "5m",
+      "mode": "realtime",
+      "from": "2026-12-26T03:50:00Z",
+      "to": "2026-12-27T03:50:00Z",
+      "supportedRanges": [
+        "30m",
+        "1h",
+        "6h",
+        "24h",
+        "7d",
+        "30d",
+        "90d"
+      ],
+      "stepByRange": {
+        "30m": "5m",
+        "1h": "5m",
+        "6h": "5m",
+        "24h": "5m",
+        "7d": "1h",
+        "30d": "1d",
+        "90d": "1d"
+      },
+      "stepNote": "step 是受治理点的聚合步长；展示范围为 range，两者不要混用。"
+    },
+    "readiness": {
+      "fresh": 45,
+      "stale": 2,
+      "noData": 11,
+      "waiting": 41,
+      "unavailable": 0
+    },
+    "new11Coverage": {
+      "QLT-011": "FRESH",
+      "RUN-006": "STALE",
+      "RUN-007": "NO_DATA",
+      "RUN-008": "NO_DATA",
+      "AGT-020": "NO_DATA",
+      "QLT-024": "NO_DATA",
+      "BUS-017": "FRESH",
+      "QLT-021": "FRESH",
+      "QLT-022": "FRESH",
+      "QLT-023": "FRESH",
+      "QLT-031": "FRESH"
+    },
+    "first22Coverage": {
+      "USG-001": "FRESH",
+      "USG-002": "FRESH",
+      "USG-003": "FRESH",
+      "USG-006": "FRESH",
+      "USG-011": "FRESH",
+      "USG-014": "FRESH",
+      "USG-015": "FRESH",
+      "USG-016": "FRESH",
+      "USG-017": "FRESH",
+      "RUN-001": "FRESH",
+      "RUN-003": "FRESH",
+      "RUN-016": "FRESH",
+      "RUN-017": "FRESH",
+      "RUN-025": "FRESH",
+      "AGT-002": "FRESH",
+      "BUS-001": "NO_DATA",
+      "BUS-002": "FRESH",
+      "BUS-003": "FRESH",
+      "BUS-007": "FRESH",
+      "BUS-008": "FRESH",
+      "BUS-019": "FRESH",
+      "QLT-027": "FRESH"
+    }
+  }
+}

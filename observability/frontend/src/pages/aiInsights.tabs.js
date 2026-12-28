@@ -77,7 +77,7 @@ export const TAB_ITEMS = [
   },
   {
     key: 'funnel',
-    label: '业务转化漏斗',
+    label: '业务分析',
     icon: h(FunnelPlotOutlined),
     subtitle: '产品看',
     component: lazyTab(() => import('./FunnelTab')),

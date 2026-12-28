@@ -1,5 +1,6 @@
 """Loopback launcher for synthetic bank users and configured demo catalogs and model services."""
 import re
+from observation_defaults import observation_environment
 from pathlib import Path
 from stack import (addr,app,env,flags,git,jar,jdk,json,os,private,root,secret,shutil,start,sys,system,tools,w,yaml)
 
@@ -16,16 +17,12 @@ def service(name,port,path,args,resource_attributes="",**extra):
     cmd=[jdk,*flags,'-javaagent:'+str(tools/'opentelemetry-javaagent.jar'),'-jar',jar(name,path),*args]
     work=w/name
     work.mkdir(exist_ok=True)
-    start(name,port,cmd,work,OTEL_SERVICE_NAME='card-'+name,
-          OTEL_RESOURCE_ATTRIBUTES='system_key='+system+',deployment.environment.name=demo'+resource_attributes,
-          OTEL_EXPORTER_OTLP_ENDPOINT='http://127.0.0.1:29608',OTEL_EXPORTER_OTLP_PROTOCOL='http/protobuf',
-          OTEL_LOGS_EXPORTER='otlp',CARD_APP_LOGS='true',
-          OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED='false',
-          OTEL_INSTRUMENTATION_LOG4J_APPENDER_ENABLED='false',
-          OTEL_INSTRUMENTATION_JAVA_UTIL_LOGGING_ENABLED='false',
-          OTEL_METRIC_EXPORT_INTERVAL='10000',OTEL_BSP_SCHEDULE_DELAY='1000',
-          OTEL_INSTRUMENTATION_RUNTIME_TELEMETRY_ENABLED='false',OTEL_INSTRUMENTATION_MICROMETER_ENABLED='false',
-          OTEL_INSTRUMENTATION_OPENTELEMETRY_API_ENABLED='true',OTEL_PROPAGATORS='tracecontext',**extra)
+    settings = observation_environment('card', 'http://127.0.0.1:29608', dict(
+        OTEL_SERVICE_NAME='card-'+name,
+        OTEL_RESOURCE_ATTRIBUTES='system_key='+system+',deployment.environment.name=demo'+resource_attributes,
+        **extra))
+    start(name,port,cmd,work,**settings)
+
 
 def mock():
     service('mock',29613,mock_jar(),['--host',addr,'--port','29613'],
@@ -84,7 +81,7 @@ def run_domain(name):
         'EMBEDDING_MODEL', 'EMBEDDING_URL') if settings.get(k)}
     options.update(
         EMBEDDING_API_KEY=settings.get('EMBEDDING_API_KEY',''), CARD_MOCK_ORIGIN=mock,
-        CARD_USAGE_RECEIPT='true', CARD_GRAPH_RECEIPT='true',
+        CARD_DEMO_MODEL_IO='true', CARD_USAGE_RECEIPT='true', CARD_GRAPH_RECEIPT='true',
         LLM_API_BASE=cfg['base_url'], LLM_MODEL=cfg['name'], LLM_API_KEY=cfg['api_key'],
         LLM_STREAM_ENABLED=os.getenv('LLM_STREAM_ENABLED','false'),
         LLM_TIMEOUT_MS='48000', DEFAULT_USER_ID='card_demo', SAFETY_FENCE_URL=mock+'/text/v4')

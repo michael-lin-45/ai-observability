@@ -87,7 +87,7 @@ const AIInsightsPage = () => {
       onCallsReady: restoreTraceScroll,
     },
     perf: {
-      selectedDimension: params.get('perfDimension') === 'llm' ? 'llm' : 'agent',
+      selectedDimension: ['llm', 'aux', 'all'].includes(params.get('perfDimension')) ? params.get('perfDimension') : 'agent',
       selectedModelFilter: params.get('perfModel') ?? '',
       onDimensionChange: dimension => setRouteParam('perfDimension', dimension === 'agent' ? '' : dimension),
       onModelChange: model => setRouteParam('perfModel', model),

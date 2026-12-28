@@ -32,7 +32,7 @@ public class SettingsService {
      *
      * 语义：true = 显示「AI 洞察」入口与页面；false = 导航菜单、/insight 路由
      * 以及总览大屏上的智能诊断下钻入口一并隐藏（收口 4 处，见 DEEP-NOTES §24.6）。
-     * 与 redactUserData 同样是运行期参数，不落库；重启回落到 application.yml 的
+     * 此参数仅在运行期生效，重启回落到 application.yml 的
      * `obs.ai-insights-enabled`。
      *
      * ★ 1215 主人裁决：该配置**默认 true** —— 服务重启后自动开启。
@@ -105,6 +105,14 @@ public class SettingsService {
             }
         }
         rollupPolicy.set(Map.copyOf(loaded));
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS obs_display_privacy (
+                    setting_key VARCHAR(64) PRIMARY KEY,
+                    enabled BOOLEAN NOT NULL
+                )""");
+        jdbc.query("SELECT enabled FROM obs_display_privacy WHERE setting_key = ?",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> redactUserData.set(rs.getBoolean("enabled")),
+                "redactUserData");
     }
 
     public boolean isIncludedInAll(String systemKey) {
@@ -279,7 +287,11 @@ public class SettingsService {
         return redactUserData.get();
     }
 
-    public void setRedactUserData(boolean enabled) {
+    public synchronized void setRedactUserData(boolean enabled) {
+        if (jdbc != null) {
+            jdbc.update("MERGE INTO obs_display_privacy (setting_key, enabled) KEY(setting_key) VALUES (?, ?)",
+                    "redactUserData", enabled);
+        }
         redactUserData.set(enabled);
         log.info("[Settings] redactUserData={}", enabled);
     }

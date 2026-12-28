@@ -153,6 +153,8 @@ function DashboardPage() {
   const [scopeHint, setScopeHint] = useState(null);
   const batchAbortRef = useRef(null);
   const effectiveAbortRef = useRef(null);
+  // Share only the catalog promise within this mount, never metric data across scopes.
+  const catalogRequest = useRef(null);
   // ★ 加载态初值必须是 true（0915 空态误导修复）：
   //   组件一挂载就要开始渲染，而 batch 至少要到下一帧才回来。
   //   没有这个标志时，首屏 ~400ms 里 24 张卡会全部渲染成灰色「暂无数据」。
@@ -200,7 +202,8 @@ function DashboardPage() {
 
   useEffect(() => {
     let active = true;
-    fetchMetricCatalog({ includeLow: true })
+    catalogRequest.current ??= fetchMetricCatalog({ includeLow: true });
+    catalogRequest.current
       .then((payload) => {
         if (!active) return;
         setCatalog(Array.isArray(payload) ? payload : (payload?.metrics || []));

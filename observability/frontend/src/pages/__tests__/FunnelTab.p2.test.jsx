@@ -1,3 +1,4 @@
+import { InsightIncompleteReplies } from '../../components/InsightDataPanels';
 import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
 import React from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -16,7 +17,7 @@ import { getActiveLocale, setActiveLocale } from '../../i18n/locale';
  *     「没有 cohort 合同就不给总进入」—— 因为 57 同样是一个不存在的分母；
  *   - BUS-020（外部真实办结）是 `WAITING_EXTERNAL` ⇒ 等待原因必须来自**目录真实状态**，
  *     不得写死；也不得用会话 completed 冒充交易办结；
- *   - 三块需要合同才能画的图位显式等待，不用替代图填充。
+ *   - 两块需要合同才能画的图位显式等待，不用替代图填充。
  */
 
 const mocks = vi.hoisted(() => ({
@@ -155,30 +156,31 @@ test('真实会话分布和已校验回执始终可见，诊断开关只增减�
   });
   await waitSettled('funnel-tab');
 
-  const profile = within(screen.getByTestId('insight-incomplete-replies'));
+  expect(screen.queryByTestId('insight-incomplete-replies')).toBeNull();
   const cohort = within(screen.getByTestId('insight-session-cohort'));
-  const sessionDetails = within(cohort.getByRole('table', { name: '会话进展明细' }));
-  expect(sessionDetails.getByRole('row', { name: /进入会话.*4/ })).toBeInTheDocument();
-  expect(profile.getByText(/75%/)).toBeInTheDocument();
-  expect(profile.getByLabelText('等待用户补充')).toHaveAttribute('value', '3');
+  expect(cohort.queryByText('会话进展明细')).toBeNull();
+  expect(cohort.getByTestId('insight-session-funnel')).toBeInTheDocument();
+  const cards = within(screen.getByTestId('business-overview'));
+  const pair = cards.getByTestId('business-kpi-BUS-007').parentElement;
+  expect(pair).toContainElement(cards.getByTestId('business-kpi-BUS-008'));
+  expect(pair).toContainElement(cards.getByTestId('business-kpi-USG-006'));
   expect(within(screen.getByTestId('insight-demo-receipts')).getByText('查询回执')).toBeInTheDocument();
   expect(screen.queryByTestId('funnel-settle-waiting')).not.toBeInTheDocument();
   act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
-  expect(screen.getByTestId('insight-incomplete-replies')).toBeInTheDocument();
+  const sessionDetails = within(cohort.getByRole('table', { name: '会话进展明细' }));
+  expect(sessionDetails.getByRole('row', { name: /进入会话.*4/ })).toBeInTheDocument();
+  expect(sessionDetails.queryByRole('button')).toBeNull();
+  expect(screen.queryByTestId('insight-incomplete-replies')).toBeNull();
   expect(screen.getByTestId('insight-demo-receipts')).toBeInTheDocument();
   expect(screen.getByTestId('funnel-settle-waiting')).toBeInTheDocument();
 });
 
 test('未完成回复画像区分同名末轮意图并保留各自次数', async () => {
-  renderFunnel(SNAP_ID, coverageWithBus020(), {
-    incompleteReplies: {
-      entered: 8, sessions: 6,
+  render(<InsightIncompleteReplies profile={{      entered: 8, sessions: 6,
       intents: [{ key: 'CHAT', count: 3 }, { key: 'CHITCHAT', count: 2 }, { key: 'UNRECORDED', count: 1 }],
       statuses: [{ key: 'WAITING_USER', count: 6 }],
       rounds: [{ key: '1', count: 6 }],
-    },
-  });
-  await waitSettled('funnel-tab');
+  }} />);
   const profile = within(screen.getByTestId('insight-incomplete-replies'));
   expect(profile.getByRole('progressbar', { name: '闲聊 · CHAT' })).toHaveAttribute('value', '3');
   expect(profile.getByRole('progressbar', { name: '闲聊 · CHITCHAT' })).toHaveAttribute('value', '2');
@@ -224,7 +226,7 @@ test.each([
   expect(screen.queryByTestId('insight-session-cohort')).not.toBeInTheDocument();
 
   act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
-  for (const id of ['funnel-cohort-waiting', 'funnel-churn-waiting']) {
+  for (const id of ['funnel-cohort-waiting']) {
     expect(Boolean(screen.queryByTestId(id))).toBe(waiting);
   }
 });
@@ -265,6 +267,9 @@ test('产品购买漏斗只呈现三步、模拟受理标注与轮次去重说�
   const purchase = within(screen.getByTestId('insight-wealth-purchase'));
 
   expect(purchase.getByText('产品购买漏斗')).toBeInTheDocument();
+  expect(purchase.queryByText('产品购买明细')).toBeNull();
+  expect(purchase.getByTestId('insight-purchase-funnel-chart')).toBeInTheDocument();
+  act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
   const details = within(purchase.getByRole('table', { name: '产品购买明细' }));
   expect(details.getByRole('row', { name: /产品曝光.*4/ })).toBeInTheDocument();
   expect(details.getByRole('row', { name: /点击购买.*2.*50%/ })).toBeInTheDocument();
@@ -339,26 +344,28 @@ test('P2-5 不再出现「总进入 / 总放弃 / 整体放弃率」三张卡（
   expect(screen.queryByText('整体放弃率')).not.toBeInTheDocument();
 });
 
-test('P2-5 各环节作并列线索呈现，行数等于切片行数，并明说不是同一批人、不求和', async () => {
+test('P2-5 各环节作并列线索呈现，去除完成率和中断率，并明说不是同一批人、不求和', async () => {
   const { container } = renderFunnel();
   await waitSettled('funnel-tab');
 
   const table = screen.getByTestId('funnel-lineage-table');
-  expect(table.getAttribute('data-row-count')).toBe('10');
+  expect(table.getAttribute('data-row-count')).toBe('8');
+  expect(screen.queryByTestId('business-kpi-USG-014')).toBeNull();
+  expect(screen.queryByTestId('business-kpi-USG-015')).toBeNull();
   // 文案里有 <b> 包裹，逐节点断言会被标签拆开，故整体看容器文本
   expect(container.textContent).toContain('同一批人逐级收敛');
   expect(container.textContent).toContain('不给出总转化率，也不把各行数值相加');
 });
 
-test('P2-5 三块需要合同才能画的图位显式等待，不用替代图填充', async () => {
+test('P2-5 两块需要合同才能画的图位显式等待，不用替代图填充', async () => {
   renderFunnel();
   await waitSettled('funnel-tab');
 
   const gaps = screen.getByTestId('funnel-contract-gaps');
-  expect(gaps.getAttribute('data-count')).toBe('3');
+  expect(gaps.getAttribute('data-count')).toBe('2');
   expect(screen.getByTestId('funnel-cohort-waiting')).toBeInTheDocument();
   expect(screen.getByTestId('funnel-settle-waiting')).toBeInTheDocument();
-  expect(screen.getByTestId('funnel-churn-waiting')).toBeInTheDocument();
+  expect(screen.queryByTestId('funnel-churn-waiting')).toBeNull();
   // 旧实现画的 ECharts 漏斗（运行态一直是空壳）不得再出现
   expect(screen.queryByTestId('echart-stub')).not.toBeInTheDocument();
 });
@@ -425,9 +432,14 @@ test.each([false, true])('历史提示只跟随环节指标表，独立的会话
   }, WAIT);
 
   expect(screen.getByTestId('funnel-tab').getAttribute('data-all-stale')).toBe('1');
-  const warning = screen.getByTestId('funnel-stale-banner');
-  expect(warning).toHaveTextContent('环节指标的历史观测仅供参考');
-  expect(warning.closest('.ix-card')).toContainElement(screen.getByTestId('funnel-lineage-table'));
+  if (diagnostics) {
+    const warning = screen.getByTestId('funnel-stale-banner');
+    expect(warning).toHaveTextContent('环节指标的历史观测仅供参考');
+    expect(warning.closest('.ix-card')).toContainElement(screen.getByTestId('funnel-lineage-table'));
+  } else {
+    expect(screen.queryByTestId('funnel-lineage-table')).toBeNull();
+    expect(screen.getByTestId('business-overview')).toHaveTextContent('历史参考');
+  }
   expect(screen.getByTestId('insight-session-cohort')).toBeVisible();
   expect(screen.getByTestId('insight-wealth-purchase')).toBeVisible();
 });

@@ -537,7 +537,7 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(Boolean(note)).toBe(partial);
   });
 
-  test('已归属 Token 分布用水平降序条形图，标签含完整意图与真实用量', () => {
+  test('已归属 Token 分布用环形图和降序图例，标签含完整意图与真实用量', () => {
     render(<InsightTokenDistribution rows={[
       { intent: 'WEALTH_INTERPRET', inputTokens: 16, outputTokens: 4 },
       { intent: 'WEALTH_FILTER', inputTokens: 3, outputTokens: 0 },
@@ -549,9 +549,12 @@ describe('AI Insights framework-agnostic behavior', () => {
     expect(items[0]).toHaveTextContent('20');
     expect(items[1]).toHaveTextContent('理财筛选');
     expect(items[1]).toHaveTextContent('3');
-    expect(items[0].querySelector('meter')).toHaveAttribute('value', '20');
+    expect(screen.queryByTestId('token-sampling-model')).not.toBeInTheDocument();
+    const slices = screen.getByTestId('insight-token-ring').querySelectorAll('circle[stroke-dasharray]');
+    expect(slices).toHaveLength(2);
+    expect(parseFloat(slices[0].getAttribute('stroke-dasharray'))).toBeCloseTo(100 * 20 / 23);
     expect(items[0]).toHaveTextContent('86.96%');
-    // 条形图不需要图例筛选，也不再有"图中显示 X / Y"的隐藏份额提示。
+    // 环形图不需要图例筛选，也不再有"图中显示 X / Y"的隐藏份额提示。
     expect(screen.queryByTestId('insight-token-visible-share')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '已归属 Token 分布' })).not.toBeInTheDocument();
   });
@@ -759,6 +762,8 @@ describe('AI Insights framework-agnostic behavior', () => {
     renderViewerInsights(`/insight?${params}`);
 
     const report = within(await screen.findByTestId('insight-intent-evidence'));
+    expect(report.getByTestId('insight-route-ring')).toHaveTextContent('3轮');
+    expect(screen.queryByText('所选时段暂无已标注的准确率样本')).not.toBeInTheDocument();
     const selector = report.getByRole('combobox', { name: '执行智能体' });
     expect(report.getByText('共 1 类意图 · 3 轮')).toBeInTheDocument();
     fireEvent.mouseDown(selector);
@@ -793,12 +798,12 @@ describe('AI Insights framework-agnostic behavior', () => {
 
     act(() => emit('ai-insights:tab', { tabKey: 'rag' }));
     await waitFor(() => {
-      expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('外部调用');
+      expect(screen.getByRole('tab', { name: '外部调用', selected: true })).toHaveTextContent('外部调用');
     });
 
     act(() => emit('ai-insights:tab', { tabKey: 'agent' }));
     await waitFor(() => {
-      expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Agent 性能');
+      expect(screen.getByRole('tab', { name: 'Agent 性能', selected: true })).toHaveTextContent('Agent 性能');
     });
   });
 
@@ -1026,7 +1031,7 @@ describe('AI Insights framework-agnostic behavior', () => {
     mocks.fetchAgentPerformance.mockResolvedValue({
       data: {
         kpis: { inputTokens: 0, outputTokens: 25, totalTokens },
-        tables: { llm: [
+        tables: { token: [
           { model: `${system}/alpha`, inputTokens: 0, outputTokens: 20 },
           { model: `${system}/beta`, inputTokens: partial ? null : 0, outputTokens: 5 },
         ] },
@@ -1036,7 +1041,7 @@ describe('AI Insights framework-agnostic behavior', () => {
     renderViewerInsights('/insight?tab=token');
 
     const totals = await screen.findByTestId('insight-token-window-total');
-    expect(Array.from(totals.querySelectorAll('.ix-observation strong'), value => value.textContent)).toEqual(numbers);
+    expect(Array.from(totals.querySelectorAll('.ix-kpi .ix-kpi__value'), value => value.textContent)).toEqual(numbers);
     expect(Boolean(within(totals).queryByText('模型调用仅记录了部分用量，合计暂不可用。'))).toBe(partial);
     expect(Boolean(within(totals).queryByTestId('insight-token-direction-mix'))).toBe(!partial);
   });
@@ -1094,7 +1099,7 @@ describe('AI Insights framework-agnostic behavior', () => {
       return {
         data: {
           kpis: { inputTokens, outputTokens: 5, totalTokens: inputTokens + 5 },
-          tables: { llm: [{ model: matches ? 'expected-window-model' : 'wrong-window-model', inputTokens: 50, outputTokens: 10 }] },
+          tables: { token: [{ model: matches ? 'expected-window-model' : 'wrong-window-model', inputTokens: 50, outputTokens: 10 }] },
           usageByIntent: [
             { system: 'mobile-bank-jiuwen-java', intent: 'WEALTH_FILTER', model: 'overlapping-trace-model', inputTokens: 900, outputTokens: 10 },
             { system: 'mbank-demo', intent: 'TRANSFER', model: 'fallback-model', inputTokens: 50, outputTokens: 10 },

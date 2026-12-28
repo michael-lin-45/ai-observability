@@ -10,7 +10,8 @@ import { EXECUTING_AGENT_OPTIONS } from '../components/agentFilterOptions';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import { fetchWithScopeValidation, useScopedQuery } from '../hooks/useScopedQuery';
 import { normalizeScopeMeta } from '../api/normalizers';
-import TraceDrawerLoadBoundary, { TraceDrawerFallback } from '../components/trace-detail/TraceDrawerLoadBoundary';
+import TraceTransition, { takeTrace, traceKey } from '../components/trace-detail/TraceTransition';
+import TraceDrawerLoadBoundary from '../components/trace-detail/TraceDrawerLoadBoundary';
 
 // A closed drawer must not delay the list query behind the three heavy detail views.
 const TraceDetailDrawer = lazy(() => import('../components/trace-detail/TraceDetailDrawer'));
@@ -276,21 +277,27 @@ function TraceExplorerPage() {
     const current = () => !controller.signal.aborted && isCurrent(scopeGeneration);
     setError(null);
     detailTargetRef.current = null;
-    if (!refreshing) clearSelectedTrace();
     if (validateScope && [trace.systemKey, trace.sourceSystemKey, trace.sessionSystemKey]
       .some((key) => key && !expectedSystems.includes(key))) {
+      clearSelectedTrace();
       setDetailLoading(false);
       setError('链路不存在或无权访问');
       return;
     }
     detailTargetRef.current = trace;
-    setDetailLoading(true);
+    // Start loading the component and the authorized detail in parallel.
+    // Keep the current drawer mounted until its replacement passes validation.
+    setDrawerRequested(true);
+    setDetailLoading(!refreshing);
 
     const requestSystemKey = systemKey || trace.sourceSystemKey || undefined;
     try {
       // 仅用户打开选定 Trace 的详情时请求过程子对象；列表/会话预取保持 false。
-      const detail = await fetchTraceDetail(trace.traceId, {
-        signal: controller.signal, includeProcess: true, systemKey: requestSystemKey,
+      const staged = !refreshing && returnContextRef.current?.sessionId
+        ? takeTrace(traceKey(scopeGeneration, systemKey || trace.sourceSystemKey, trace.traceId, returnContextRef.current.sessionId))
+        : null;
+      const detail = staged || await fetchTraceDetail(trace.traceId, {
+        signal: controller.signal, includeProcess: true, systemKey: systemKey || trace.sourceSystemKey || undefined,
       });
       if (!current()) return;
       if (!isAuthorizedDetail(detail, trace, expectedSystems, validateScope)) throw new Error('链路不存在或无权访问');
@@ -443,6 +450,8 @@ function TraceExplorerPage() {
 
   const handleNavigateAdjacent = useCallback(async (dir) => {
     const currentId = selectedTrace?.traceId;
+    const origin = detailTargetRef.current;
+    const stillOpen = () => modalVisibleRef.current && detailTargetRef.current === origin && isCurrent(scopeGeneration);
     const idx = traces.findIndex((row) => row && row.traceId === currentId);
     if (dir === 'prev') {
       if (idx > 0) {
@@ -452,7 +461,7 @@ function TraceExplorerPage() {
       if (idx !== 0 || page <= 0) return;
       const data = await handleSearch(page - 1);
       const content = Array.isArray(data) ? data : (data?.content || []);
-      if (isCurrent(scopeGeneration) && content.length) handleViewDetail(content[content.length - 1]);
+      if (stillOpen() && content.length) handleViewDetail(content[content.length - 1]);
       return;
     }
     if (idx >= 0 && idx < traces.length - 1) {
@@ -462,7 +471,7 @@ function TraceExplorerPage() {
     if (idx !== traces.length - 1 || (page + 1) * pageSize >= totalElements) return;
     const data = await handleSearch(page + 1);
     const content = Array.isArray(data) ? data : (data?.content || []);
-    if (isCurrent(scopeGeneration) && content.length) handleViewDetail(content[0]);
+    if (stillOpen() && content.length) handleViewDetail(content[0]);
   }, [selectedTrace, traces, page, pageSize, totalElements, handleViewDetail, handleSearch, scopeGeneration, isCurrent]);
 
   // 接通「会话回放 → 链路详情」入口（nav.openTraceDetail 广播 trace:open，
@@ -628,16 +637,18 @@ function TraceExplorerPage() {
       </div>
 
       {/* Trace 详情 TVD 抽屉（v2.0） */}
+      <TraceTransition active={detailLoading && !modalVisible} />
       {drawerRequested && <TraceDrawerLoadBoundary visible={modalVisible} onClose={handleCloseModal}>
-      <Suspense fallback={<TraceDrawerFallback visible={modalVisible} onClose={handleCloseModal} />}><TraceDetailDrawer
+      <Suspense fallback={null}><TraceDetailDrawer
         trace={selectedTrace}
         traces={traces}
         visible={modalVisible}
         graphExportAccess={graphExportAccess}
         onClose={handleCloseModal}
         onNavigate={handleViewDetail}
-        navCanPrev={navCanPrev}
-        navCanNext={navCanNext}
+        navigating={detailLoading}
+        navCanPrev={!detailLoading && navCanPrev}
+        navCanNext={!detailLoading && navCanNext}
         onNavigateAdjacent={handleNavigateAdjacent}
       /></Suspense></TraceDrawerLoadBoundary>}
     </div>

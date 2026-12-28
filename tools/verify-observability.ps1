@@ -14,8 +14,8 @@ Set-StrictMode -Version Latest
 
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent $scriptRoot
-$expectedMetricCount = 99
-$expectedFormulaCount = 3036
+$expectedMetricCount = 101
+$expectedFormulaCount = 3108
 $expectedOriginalWorkbookSha256 = 'd945c940cde40bdf136c8f8cb3b3199f3ef7a95bfddbE02736a21612c624e969'.ToLowerInvariant()
 
 function Resolve-VerificationPath {

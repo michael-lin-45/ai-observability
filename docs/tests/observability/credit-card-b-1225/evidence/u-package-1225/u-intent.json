@@ -1,0 +1,42 @@
+{
+  "mode": "intent",
+  "uiUrl": "http://127.0.0.1:29647",
+  "modeBadge": "联调模式 · 仅连接中控",
+  "localKeys": [
+    "cc_demo_locale",
+    "cc_demo_session_id"
+  ],
+  "turns": [
+    {
+      "q": "我的信用卡有哪些权益？",
+      "traceId": "6cd832dd219bd145bddcd0199efb504f",
+      "sessionId": "s08259c5550d5"
+    },
+    {
+      "q": "附近有什么咖啡优惠券？",
+      "traceId": "558f53c465dd5c5182b443069bc7cef4",
+      "sessionId": "s08259c5550d5"
+    },
+    {
+      "q": "最近有哪些信用卡营销活动可以参加？",
+      "traceId": "75cef7746b4bc15c0f2612ac585bed5c",
+      "sessionId": "s08259c5550d5"
+    },
+    {
+      "q": "带我逛逛积分商城",
+      "traceId": "77ba701d8354e11282c4aab0ee982c6b",
+      "sessionId": "s08259c5550d5"
+    },
+    {
+      "q": "我想用积分兑换咖啡杯，有什么商品推荐？",
+      "traceId": "5889be54a7cef22ce392dafb9c486abe",
+      "sessionId": "s08259c5550d5"
+    },
+    {
+      "q": "帮我查一下信用卡积分余额",
+      "traceId": "c5fb1c51f3ff73443f77c7993d254706",
+      "sessionId": "s08259c5550d5"
+    }
+  ],
+  "forbiddenHits": []
+}

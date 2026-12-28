@@ -124,5 +124,5 @@ test('AIINS-P0-04 旧 ECharts 漏斗（一直是空壳）不再出现，改为�
 
   expect(screen.queryByTestId('echart-stub')).not.toBeInTheDocument();
   expect(screen.getByTestId('funnel-lineage-table')).toBeInTheDocument();
-  expect(screen.getByTestId('funnel-contract-gaps').getAttribute('data-count')).toBe('3');
+  expect(screen.getByTestId('funnel-contract-gaps').getAttribute('data-count')).toBe('2');
 });

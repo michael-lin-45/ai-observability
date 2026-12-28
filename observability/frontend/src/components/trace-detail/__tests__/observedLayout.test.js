@@ -1,5 +1,5 @@
 import { wrapObservedPath } from '../observedLayout';
-import { parseGraphDefinition } from '../tvdModel';
+import { parseGraphDefinition, pickSatelliteAttach } from '../tvdModel';
 
 function fixture() {
   const ids = Array.from({length: 15}, (_, i) => 'node' + i);
@@ -57,4 +57,14 @@ test('requires explicit opt-in, matching run, every execution and every transiti
     change(data);
     expect(wrapObservedPath(data.def,data.run,data.candidates,878)).toBeNull();
   }
+});
+
+test('routing steps keep their own edge category and leave workflow execution numbering intact', () => {
+  const {def,run,candidates} = fixture();
+  const prefix = ['decision','dispatch'].map(id => ({defNode:{id}, llmBranches:[]}));
+  const {items,edges} = wrapObservedPath(def,run,candidates,640,prefix);
+  expect(pickSatelliteAttach(items[0]).mode).toBe('below');
+  expect(items[2].wrappedStep).toBe(1);
+  expect(edges.filter(e=>e.routingOrder)).toHaveLength(2);
+  expect(edges.filter(e=>!e.routingOrder)).toHaveLength(14);
 });

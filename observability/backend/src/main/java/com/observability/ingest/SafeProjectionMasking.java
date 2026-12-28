@@ -9,13 +9,16 @@ import java.util.Set;
 /** New reliable-event projection values only. Never rewrites envelope or causal identity. */
 public final class SafeProjectionMasking {
     private static final Set<String> REFERENCES = Set.of("context_version", "caused_by_event_id", "epoch");
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
     private final IngestMaskingPolicy policy = new IngestMaskingPolicy();
 
     public Map<String,Object> mask(Map<String,Object> source) {
         var safe = new LinkedHashMap<String,Object>();
         source.forEach((key, value) -> {
+            if (IngestMaskingPolicy.isCredentialKey(key)) return;
             if (value instanceof Map<?, ?> || value instanceof List<?>) {
-                safe.put(key, maskNested(value));
+                var node = policy.maskTree(key, JSON.valueToTree(value), false);
+                safe.put(key, JSON.convertValue(node, Object.class));
                 return;
             }
             String text = null;
@@ -31,7 +34,7 @@ public final class SafeProjectionMasking {
                     throw new IllegalArgumentException("SAFE_PROJECTION_VALUE_INVALID");
                 }
             }
-            String masked = text == null ? null : policy.maskText(text);
+            String masked = text == null ? null : policy.maskValue(key, text);
             boolean changed = text != null && !text.equals(masked);
             if (changed && REFERENCES.contains(key))
                 throw new IllegalArgumentException("UNSAFE_PROJECTION_REFERENCE");
@@ -40,18 +43,4 @@ public final class SafeProjectionMasking {
         return safe;
     }
 
-    private Object maskNested(Object value) {
-        if (value instanceof String string) return policy.maskText(string);
-        if (value instanceof Map<?, ?> map) {
-            var nested = new LinkedHashMap<String, Object>();
-            map.forEach((key, child) -> nested.put(String.valueOf(key), maskNested(child)));
-            return nested;
-        }
-        if (value instanceof List<?> list) {
-            var nested = new java.util.ArrayList<Object>();
-            for (Object child : list) nested.add(maskNested(child));
-            return nested;
-        }
-        return value;
-    }
 }

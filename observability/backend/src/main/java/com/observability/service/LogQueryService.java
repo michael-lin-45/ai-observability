@@ -58,6 +58,8 @@ public class LogQueryService {
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final IngestMaskingPolicy masking = new IngestMaskingPolicy();
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SettingsService settingsService;
 
     public LogQueryService(LogRepository logRepository, ObsSystemProducerRepository producers) {
         this.logRepository = logRepository;
@@ -291,7 +293,7 @@ public class LogQueryService {
                 entity.getSpanId(),
                 entity.getLevel(),
                 entity.getServiceName(),
-                entity.getMessage(),
+                masking.maskContent(entity.getMessage(), settingsService != null && settingsService.isRedactUserData()),
                 entity.getTimestamp()
         );
         vo.setSystemKey(entity.getSystemKey());

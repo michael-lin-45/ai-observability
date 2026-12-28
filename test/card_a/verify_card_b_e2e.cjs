@@ -337,7 +337,7 @@ async function runPlatformViews(browser, targetInfo) {
     if (subTraceId) {
       await page.goto(`${obsBase}/trace?systemKey=${system}#trace=${subTraceId}&view=graph`, { waitUntil: 'networkidle' });
       await page.getByTestId('tvd-tabgraph').click();
-      await page.getByTestId('tvd-mode-business').waitFor({ timeout: 20000 });
+      await page.getByTestId('tvd-gfull').waitFor({ timeout: 20000 });
       await page.waitForTimeout(800);
       await page.screenshot({ path: path.join(outDir, `subgraph-root-${vp.tag}.png`) });
 
@@ -357,17 +357,17 @@ async function runPlatformViews(browser, targetInfo) {
         }
         const crumbsCount = await page.locator('[data-testid^="tvd-gcrumb-"]').count();
         subInfo.crumbsCountAfterDrill = crumbsCount;
-        subInfo.childDefVersion = await page.getByTestId('tvd-g-def-version').innerText().catch(() => null);
+        subInfo.childDefVersion = await page.getByTestId('tvd-graphview').getAttribute('data-graph-revision').catch(() => null);
         subInfo.drilled = crumbsCount >= 2;
         await page.screenshot({ path: path.join(outDir, `subgraph-child-${vp.tag}.png`) });
 
         // Test view modes
-        for (const modeKey of ['compact', 'full', 'business']) {
-          const btn = page.getByTestId(`tvd-mode-${modeKey}`);
+        for (const modeKey of ['gexecuted-only', 'gfull']) {
+          const btn = page.getByTestId(`tvd-${modeKey}`);
           if (await btn.isVisible().catch(() => false)) {
             await btn.click();
             await page.waitForTimeout(400);
-            subInfo.modes[modeKey] = true;
+            subInfo.modes[modeKey] = await btn.getAttribute('aria-pressed') === 'true';
           }
         }
         await page.screenshot({ path: path.join(outDir, `subgraph-child-modes-${vp.tag}.png`) });
@@ -416,13 +416,13 @@ async function runPlatformViews(browser, targetInfo) {
     await page.getByText('Agent 性能', { exact: true }).first().click({ timeout: 15000 });
     await page.getByTestId('agent-perf-tab').waitFor({ timeout: 20000 });
     await page.waitForTimeout(1000);
-    const defaultActive = await page.getByTestId('perf-model-tab-generation').getAttribute('aria-pressed')
-      || await page.getByTestId('perf-model-tab-generation').getAttribute('data-active')
-      || await page.getByTestId('perf-model-tab-generation').getAttribute('aria-selected');
+    const defaultActive = await page.getByTestId('perf-dim-agent').getAttribute('aria-pressed')
+      || await page.getByTestId('perf-dim-agent').getAttribute('data-active')
+      || await page.getByTestId('perf-dim-agent').getAttribute('aria-selected');
     const perfInfo = { defaultGenAttr: defaultActive, tabs: {} };
     await page.screenshot({ path: path.join(outDir, `insight-perf-gen-${vp.tag}.png`) });
 
-    for (const tabKey of ['aux', 'embedding', 'recommendation', 'all']) {
+    for (const tabKey of ['aux', 'all']) {
       const tab = page.getByTestId(`perf-model-tab-${tabKey}`);
       if (await tab.isVisible().catch(() => false)) {
         await tab.click();

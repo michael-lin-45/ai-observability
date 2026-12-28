@@ -21,3 +21,10 @@ test('absent or malformed timer percentiles do not become zero',()=>{
 test('a missing primary sample may still use a real percentile fallback',()=>{
   expect(pointValue({value:'',p95:18})).toBe(18);
 });
+
+test.each(['BUS-018', 'BUS-002', 'BUS-022'])('%s sums only the final cumulative count per system', metricId => {
+  const entry = { metricId, semanticType: 'COUNT', aggregation: metricId === 'BUS-018' ? 'Distinct Count' : 'Sum' };
+  const points = [['one', 2], ['two', 3], ['one', 5]].map(([systemKey,value], i) =>
+    ({systemKey, tags:{system_key:systemKey}, timestamp:new Date(Date.parse(at)+i*1000).toISOString(), value}));
+  expect(reduceMetricResult(entry,{status:'STALE',source:'business-event',points})).toMatchObject({value:8,status:'STALE'});
+});

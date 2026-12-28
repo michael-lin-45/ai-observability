@@ -128,7 +128,7 @@ test('HTTP-only traces keep the mode selector and have a recoverable empty busin
   expect(screen.getByRole('button',{name:/POST/})).toBeInTheDocument();
 });
 
-test('the original definition, selection and replay return after inspecting raw calls', () => {
+test('a business definition keeps raw HTTP off the workflow toolbar', () => {
   const graph = {spanId:'graph', spanKind:'GRAPH_RUN', graphId:'g', graphRunId:'r',
     operationName:'graph', durationMs:12, attributes:{}, children:[]};
   const tvd = buildTvdTrace({traceId:'definition', systemKey:'example', durationMs:12,
@@ -139,10 +139,7 @@ test('the original definition, selection and replay return after inspecting raw 
   const svg = () => container.querySelector('#tvd-gsvg').innerHTML;
   const original = svg();
   expect(screen.getByTestId('tvd-replay')).toBeInTheDocument();
-  fireEvent.click(screen.getByTestId('tvd-mode-full'));
-  expect(screen.queryByTestId('tvd-replay')).toBeNull();
-  expect(screen.queryByTestId('tvd-business-graph-status')).toBeNull();
-  expect(screen.getByRole('button',{name:/POST/})).toBeInTheDocument();
-  fireEvent.click(screen.getByTestId('tvd-mode-business'));
+  expect(screen.queryByTestId('tvd-mode-full')).toBeNull();
+  expect(screen.queryByRole('button',{name:/POST/})).toBeNull();
   expect(svg()).toEqual(original);
 });

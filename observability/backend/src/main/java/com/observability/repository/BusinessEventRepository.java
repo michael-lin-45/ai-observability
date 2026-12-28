@@ -100,6 +100,17 @@ public interface BusinessEventRepository extends JpaRepository<BusinessEvent, Lo
             @org.springframework.data.repository.query.Param("from") Instant from,
             @org.springframework.data.repository.query.Param("to") Instant to, Pageable limit);
 
+    @Query("""
+            SELECT e FROM BusinessEvent e
+            WHERE e.systemKey IN :systems AND e.createdAt >= :from AND e.createdAt < :to
+              AND e.eventType = 'mbank_turn_outcome' AND (e.source IS NULL OR e.source <> 'settled-turn-push')
+              AND e.turnId IS NOT NULL AND e.sessionId IS NOT NULL
+            ORDER BY e.createdAt ASC, e.id ASC
+            """)
+    List<BusinessEvent> insightTurnResults(@org.springframework.data.repository.query.Param("systems") List<String> systems,
+            @org.springframework.data.repository.query.Param("from") Instant from,
+            @org.springframework.data.repository.query.Param("to") Instant to, Pageable limit);
+
     /**
      * Closed turns for RUN-016 / AGT-002 (WP-6). A row is a fact only when the bank pushed all
      * three closure fields; it is bucketed by the server-side admission instant, not the client

@@ -14,19 +14,7 @@ import { phrase } from '../i18n/phrases';
  * - onViewDetail: (trace) => void
  * - loading: boolean
  */
-const INTENT_BADGE = {
-  TRANSFER: { bg: '#f9f0ff', color: '#722ed1', border: '#d3adf7' },
-  WEALTH: { bg: '#fffbe6', color: '#faad14', border: '#ffe58f' },
-  BILL_QUERY: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
-  BILL: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
-  CHAT: { bg: '#e6f4ff', color: '#1677ff', border: '#91caff' },
-  SWITCH: { bg: '#fff7e6', color: '#d46b08', border: '#ffd591' },
-  FOLLOW: { bg: '#e6fffb', color: '#08979c', border: '#87e8de' },
-  FOLLOW_UP: { bg: '#e6fffb', color: '#08979c', border: '#87e8de' },
-  CANCEL: { bg: '#fff1f0', color: '#cf1322', border: '#ffa39e' },
-  UNSUPPORTED: { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' },
-  ORCHESTRATION: { bg: '#fff0f6', color: '#c41d7f', border: '#ffadd2' },
-};
+const INTENT_BADGE = { bg: '#f6ffed', color: '#237804', border: '#b7eb8f' };
 
 const STATUS_META = {
   UNSET: { label: '未知', color: '#595959', bg: '#fafafa', border: '#d9d9d9' },
@@ -186,7 +174,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 <span style={{ ...MONO_STYLE, fontSize: 11 }}>{isDify && !t.userId ? phrase('未提供') : cellText(t.userId)}</span>
               </td>
               <td style={TD_STYLE}>
-                <IntentBadge intent={isDify ? phrase('Dify 工作流') : t.intentSequence || t.intent} />
+                <IntentBadge intent={isDify ? phrase('Dify 工作流') : t.finalIntent || t.intentSequence || t.intent} />
               </td>
               <td style={TD_STYLE} title={name}>
                 {/* 整行可点开链路详情：Agents 用蓝色示意可交互（与 TraceID 链接同色） */}
@@ -242,55 +230,28 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
 }
 
 function IntentBadge({ intent }) {
-  const raw = intent == null || intent === '' ? '-' : String(intent);
-  const parts = raw.split(/\s*->\s*/).filter(Boolean);
-  if (parts.length <= 1) {
-    const meta = INTENT_BADGE[raw] || { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' };
-    return (
-      <span
-        title={raw}
-        style={{
-          display: 'inline-block',
-          padding: '2px 8px',
-          borderRadius: 4,
-          fontSize: 10,
-          fontWeight: 600,
-          background: meta.bg,
-          color: meta.color,
-          border: `1px solid ${meta.border}`,
-          textAlign: 'center',
-        }}
-      >
-        {raw}
-      </span>
-    );
-  }
+  const raw = String(intent || '-').split(/\s*(?:->|→)\s*/).filter(Boolean).at(-1) || '-';
+  if (raw === '-' || raw === '未识别') return <span>{raw}</span>;
+  const meta = INTENT_BADGE;
   return (
-    <span title={raw} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
-      {parts.map((p, i) => {
-        const meta = INTENT_BADGE[p] || { bg: '#f5f5f5', color: 'rgba(0,0,0,.65)', border: '#d9d9d9' };
-        return (
-          <span key={`${p}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-            {i > 0 && <span style={{ color: 'rgba(0,0,0,.35)', fontSize: 10 }}>→</span>}
-            <span
-              style={{
-                display: 'inline-block',
-                padding: '1px 6px',
-                borderRadius: 4,
-                fontSize: 10,
-                fontWeight: 600,
-                background: meta.bg,
-                color: meta.color,
-                border: `1px solid ${meta.border}`,
-              }}
-            >
-              {p}
-            </span>
-          </span>
-        );
-      })}
+    <span
+      title={raw}
+      style={{
+        display: 'inline-block',
+        padding: '2px 8px',
+        borderRadius: 4,
+        fontSize: 11,
+        fontWeight: 500,
+        background: meta.bg,
+        color: meta.color,
+        border: `1px solid ${meta.border}`,
+        textAlign: 'center',
+      }}
+    >
+      {raw}
     </span>
   );
+
 }
 
 function StatusBadge({ status, retryRecovered = false, label }) {

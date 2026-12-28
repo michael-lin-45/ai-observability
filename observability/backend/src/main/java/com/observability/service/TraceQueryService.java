@@ -75,6 +75,8 @@ public class TraceQueryService {
     private CreditCardTraceBusinessProjection creditCardBusinessProjection;
     @Autowired(required = false)
     private AuxModelSummaryService auxModelSummaryService;
+    private static final com.observability.ingest.IngestMaskingPolicy CONTENT_MASKING =
+            new com.observability.ingest.IngestMaskingPolicy();
     private final RedisMetricsService redisMetrics;
     private final ObjectMapper objectMapper;
     private final SettingsService settingsService;
@@ -584,6 +586,56 @@ public class TraceQueryService {
         }
     }
 
+    /** A multi-service trace may join only through an explicitly registered entry producer. */
+    com.observability.model.SessionTurn exactEntryTurn(List<SpanEntity> spans, String traceId, String sessionId) {
+        if (systemDirectory == null || isBlank(sessionId) || "未采集".equals(sessionId) || isBlank(traceId)) return null;
+        Map<String, SpanEntity> indexed = new HashMap<>();
+        SpanEntity entry = null;
+        for (SpanEntity span : spans) {
+            if (!traceId.equals(span.getTraceId()) || isBlank(span.getSpanId())
+                    || indexed.put(span.getSpanId(), span) != null) return null;
+            if (isBlank(span.getParentSpanId()) || span.getParentSpanId().chars().allMatch(c -> c == '0')) {
+                if (entry != null) return null;
+                entry = span;
+            }
+        }
+        if (entry == null || !"SERVER".equals(entry.getKind())) return null;
+        String producer = entry.getServiceName(), system = entry.getSystemKey();
+        var root = parseAttributes(entry.getAttributes());
+        String turnId = root.get("turn.id");
+        if (isBlank(producer) || isBlank(system) || isBlank(turnId) || !producer.equals(root.get("obs.producer"))
+                || !sessionId.equals(root.get("session.id"))
+                || systemDirectory.systemKeyForProducer(producer).filter(system::equals).isEmpty()) return null;
+        var owners = systemDirectory.systems().stream().filter(s -> s.resourceServiceNames().contains(producer)).toList();
+        if (owners.size() != 1 || !system.equals(owners.get(0).systemKey()) || !"ACTIVE".equals(owners.get(0).status())) return null;
+        Set<String> connected = new LinkedHashSet<>(Set.of(entry.getSpanId()));
+        for (SpanEntity span : spans) {
+            if (!system.equals(span.getSystemKey())) return null;
+            Set<String> path = new LinkedHashSet<>();
+            for (SpanEntity cursor = span; !connected.contains(cursor.getSpanId()); ) {
+                if (!path.add(cursor.getSpanId())) return null;
+                cursor = indexed.get(cursor.getParentSpanId());
+                if (cursor == null) return null;
+            }
+            connected.addAll(path);
+            if (isBlank(span.getAttributes())) continue;
+            try {
+                var data = objectMapper.readTree(span.getAttributes());
+                if (!data.isObject()) return null;
+                for (String key : List.of("session.id", "session_id", "sessionId", "openjiuwen.session_id",
+                        "turn.id", "turn_id", "turnId", "obs.producer")) {
+                    String expected = key.equals("obs.producer") ? producer : key.startsWith("turn") ? turnId : sessionId;
+                    if (data.has(key) && !expected.equals(data.get(key).textValue())) return null;
+                }
+            } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) { return null; }
+        }
+        var turns = sessionTurnRepository.findBySystemKeyAndProducerAndSessionIdAndTraceId(system, producer, sessionId, traceId);
+        if (turns == null || turns.size() != 1) return null;
+        var turn = turns.get(0);
+        return turnId.equals(turn.getTurnId()) && sessionId.equals(turn.getSessionId()) && traceId.equals(turn.getTraceId())
+                && producer.equals(turn.getProducer()) && system.equals(turn.getSystemKey()) ? turn : null;
+    }
+
     private com.observability.session.SessionIdentity trustedSessionIdentity(List<SpanEntity> spans,String sessionId) {
         return trustedSessionIdentity(spans, sessionId, null);
     }
@@ -1003,6 +1055,9 @@ public class TraceQueryService {
             }
             if (matchedTurn != null) {
                 enrichBusinessSpans(spanTree, matchedTurn);
+            } else if (!boundRootDomain && sessionIdentity == null) {
+                // Only the overview may read this turn. Never enrich downstream nodes, tokens or identity.
+                matchedTurn = exactEntryTurn(spans, traceId, sessionId);
             }
         } catch (Exception e) {
             log.debug("[TraceQuery] Failed to enrich business spans from SessionTurn: {}", e.getMessage());
@@ -1031,7 +1086,9 @@ public class TraceQueryService {
         boolean needInput = (vo.getInputText() == null || vo.getInputText().isBlank());
         boolean needOutput = (vo.getOutputText() == null || vo.getOutputText().isBlank());
         if (needInput || needOutput) {
-            SpanNodeVO finalSpan = findL2OrLastSpanWithIO(spanTree);
+            // An internal model's messages are not a request/answer pair at the service boundary.
+            SpanNodeVO finalSpan = spans.size() > 1 && spans.stream().anyMatch(s -> "SERVER".equals(s.getKind()))
+                    ? null : findL2OrLastSpanWithIO(spanTree);
             if (finalSpan != null) {
                 if (needInput && finalSpan.getIoPrompt() != null && !finalSpan.getIoPrompt().isBlank()) {
                     Map<String, String> ioInput = new LinkedHashMap<>();
@@ -1836,7 +1893,7 @@ public class TraceQueryService {
                 biz.add(s);
             }
         }
-        if (biz.isEmpty()) return new String[]{ "未识别", null };
+        if (biz.isEmpty()) return new String[]{ "未识别", extractFinalL2Agent(spans) };
         biz.sort(Comparator.comparing(s -> s.getStartTime() == null ? Instant.EPOCH : s.getStartTime()));
 
         // A Trace can contain genuine repeated routes; retain every observed segment.
@@ -1870,20 +1927,19 @@ public class TraceQueryService {
         }
         String intent = intentSteps.isEmpty() ? "未识别" : String.join("->", intentSteps);
 
-        // Agent 路径：L0 → L1 → (L2 业务名)
-        boolean hasL0 = false, hasL1 = false;
-        String l2Biz = null;
-        for (var s : seg) {
-            String op = s.getOperationName();
-            if (op.startsWith("L0:") || op.contains("DomainRouter")) hasL0 = true;
-            else if (op.startsWith("L1")) hasL1 = true;
-            else if (op.startsWith("L2:") || op.startsWith("L2-")) l2Biz = businessNameOf(s);
+        // Continuation turns may declare the business owner on a Skill without a dispatch span.
+        String agentChain = extractFinalL2Agent(spans);
+        if (agentChain == null) {
+            Set<String> routers = new LinkedHashSet<>();
+            for (var span : seg) {
+                String op = span.getOperationName();
+                if (op == null || !op.matches("^L[01][:-].*Router$")) continue;
+                var attrs = parseAttributes(span.getAttributes());
+                String name = attrs.getOrDefault("agent.name", op.substring(3));
+                if (name != null && !name.isBlank()) routers.add(name);
+            }
+            if (!routers.isEmpty()) agentChain = String.join(" → ", routers);
         }
-        List<String> chain = new ArrayList<>();
-        if (hasL0) chain.add("L0");
-        if (hasL1) chain.add("L1");
-        if (l2Biz != null && !l2Biz.isBlank()) chain.add(l2Biz);
-        String agentChain = chain.isEmpty() ? null : String.join(" → ", chain);
 
         return new String[]{ intent, agentChain };
     }
@@ -2052,6 +2108,7 @@ public class TraceQueryService {
             }
         }
         if (found != null) return found;
+        if (AuxModelSummaryService.isAuxModelSpan(node.getAttributes())) return null;
         boolean hasIo = (node.getIoPrompt() != null && !node.getIoPrompt().isBlank())
                 || (node.getIoResponse() != null && !node.getIoResponse().isBlank());
         return hasIo ? node : null;
@@ -2310,6 +2367,7 @@ public class TraceQueryService {
     private SpanNodeVO entityToVO(SpanEntity entity) {
         SpanNodeVO vo = new SpanNodeVO();
         vo.setSpanId(entity.getSpanId());
+        if (entity.getStartTime() != null) vo.setStartEpochMs(entity.getStartTime().toEpochMilli());
         vo.setParentSpanId(entity.getParentSpanId());
         boolean nativeSpan = difyNativeRuns != null && difyNativeRuns.nativeTrace(List.of(entity));
         String operation = entity.getOperationName();
@@ -2339,18 +2397,17 @@ public class TraceQueryService {
         if (isAuxSpan) {
             safeAttrs = AuxModelSummaryService.filterSafeAuxAttributes(safeAttrs);
         }
-        Map<String, String> attrs = isAuxSpan
-                ? maybeMaskAttributes(safeAttrs)
-                : overlayGovernedColumns(entity, maybeMaskAttributes(safeAttrs));
+        Map<String, String> attrs = maybeMaskAttributes(isAuxSpan
+                ? safeAttrs : overlayGovernedColumns(entity, safeAttrs));
         if (nativeSpan && difyNativeRuns.manifestManaged(entity.getSystemKey())) {
             attrs = new LinkedHashMap<>(attrs);
             attrs.keySet().removeIf(key -> key.startsWith("graph."));
         }
         vo.setAttributes(attrs);
-        vo.setIoPrompt(isAuxSpan ? null : maybeMaskIo(firstNonBlank(
-                attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));
-        vo.setIoResponse(isAuxSpan ? null : maybeMaskIo(firstNonBlank(
-                attrs.get("ai.io.response"), attrs.get("graph.node.output"))));
+        vo.setIoPrompt(isAuxSpan ? AuxModelIoSummary.validate(rawAttrs, "ai.io.prompt", entity.getIoPromptMasked())
+                : firstNonBlank(attrs.get("ai.io.prompt"), attrs.get("graph.node.input")));
+        vo.setIoResponse(isAuxSpan ? AuxModelIoSummary.validate(rawAttrs, "ai.io.response", entity.getIoResponseMasked())
+                : firstNonBlank(attrs.get("ai.io.response"), attrs.get("graph.node.output")));
         vo.setSpanKind(nativeSpan ? "OTHER" : normalizeSpanKind(operation, attrs));
         if (!nativeSpan) {
             vo.setGraphId(attrs.get("graph.id"));
@@ -2404,48 +2461,22 @@ public class TraceQueryService {
         if (attrs == null || attrs.isEmpty()) {
             return attrs;
         }
-        if (settingsService == null || !settingsService.isRedactUserData()) {
-            return attrs;
-        }
+        boolean enhanced = settingsService != null && settingsService.isRedactUserData();
         Map<String, String> masked = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : attrs.entrySet()) {
-            masked.put(entry.getKey(), com.observability.ingest.IngestMaskingPolicy
-                    .isTechnicalNanosecondValue(entry.getKey(), entry.getValue())
-                    ? entry.getValue() : maybeMaskIo(entry.getValue()));
-        }
+        attrs.forEach((key, value) -> {
+            if (!com.observability.ingest.IngestMaskingPolicy.isCredentialKey(key)) {
+                masked.put(key, CONTENT_MASKING.maskValue(key, value, enhanced));
+            }
+        });
         return masked;
     }
 
-    private String maybeMaskIo(String text) {
-        if (text == null) {
-            return null;
-        }
-        if (settingsService == null || !settingsService.isRedactUserData()) {
-            return text;
-        }
-        return maskSensitiveText(text);
+    private String maybeMaskIo(String value) {
+        return CONTENT_MASKING.maskContent(value, settingsService != null && settingsService.isRedactUserData());
     }
 
-    /** Align with frontend maskSensitiveText: key / email / phone / id card / bank card. */
     static String maskSensitiveText(String value) {
-        if (value == null || value.isEmpty()) {
-            return value;
-        }
-        String text = value.replaceAll("(?i)\\b(?:sk|ak)-[A-Za-z0-9_-]{8,}\\b", "[REDACTED_KEY]");
-        text = text.replaceAll("(?i)([A-Z0-9._%+-]{1,2})[A-Z0-9._%+-]*(@[A-Z0-9.-]+\\.[A-Z]{2,})", "$1***$2");
-        text = text.replaceAll("\\b(1[3-9]\\d)\\d{4}(\\d{4})\\b", "$1****$2");
-        text = text.replaceAll("\\b(\\d{6})\\d{8}(\\d{3}[0-9Xx])\\b", "$1********$2");
-        java.util.regex.Matcher card = java.util.regex.Pattern
-                .compile("\\b(\\d{4})(\\d{4,11})(\\d{4})\\b")
-                .matcher(text);
-        StringBuilder cards = new StringBuilder();
-        while (card.find()) {
-            card.appendReplacement(cards,
-                    java.util.regex.Matcher.quoteReplacement(
-                            card.group(1) + "*".repeat(card.group(2).length()) + card.group(3)));
-        }
-        card.appendTail(cards);
-        return cards.toString();
+        return CONTENT_MASKING.maskContent(value, true);
     }
 
     private static Map<String, String> overlayGovernedColumns(SpanEntity entity, Map<String, String> attrs) {
@@ -2650,10 +2681,27 @@ public class TraceQueryService {
      */
     private String extractFinalL2Agent(List<SpanEntity> spans) {
         LinkedHashSet<String> names = new LinkedHashSet<>();
+        Map<String, SpanEntity> byId = new java.util.HashMap<>();
+        for (SpanEntity span : spans) {
+            if (span.getSpanId() != null) byId.put(span.getSpanId(), span);
+        }
         for (SpanEntity s : spans) {
+            // A workflow under an L2 dispatch or another workflow belongs to that
+            // owner. Independent root workflows remain valid legacy agent evidence.
+            if (isWorkflowRun(s) && hasAgentOrWorkflowAncestor(s, byId)) continue;
             String label = listL2Label(s);
             if (label != null && !label.isBlank()) {
                 names.add(label);
+            }
+        }
+        if (names.isEmpty()) {
+            for (SpanEntity span : spans) {
+                String op = span.getOperationName();
+                if (!"SKILL".equalsIgnoreCase(span.getKind()) && (op == null || !op.startsWith("skill:"))) continue;
+                var attrs = parseAttributes(span.getAttributes());
+                if (!"L2".equalsIgnoreCase(attrs.getOrDefault("agent.layer", attrs.get("ai.agent.layer")))) continue;
+                String owner = shortL2DisplayName(attrs.getOrDefault("agent.name", attrs.get("ai.agent.name")));
+                if (owner != null && !owner.isBlank()) names.add(owner);
             }
         }
         if (names.isEmpty()) {
@@ -2662,15 +2710,30 @@ public class TraceQueryService {
         return String.join("+", names);
     }
 
+    private static boolean isWorkflowRun(SpanEntity span) {
+        String op = span.getOperationName();
+        return "GRAPH_RUN".equalsIgnoreCase(span.getKind())
+                || (op != null && op.toLowerCase(Locale.ROOT).startsWith("agent.graph.run"));
+    }
+
+    private boolean hasAgentOrWorkflowAncestor(SpanEntity span, Map<String, SpanEntity> byId) {
+        String id = span.getParentSpanId();
+        Set<String> visited = new java.util.HashSet<>();
+        while (id != null && visited.add(id)) {
+            SpanEntity parent = byId.get(id);
+            if (parent == null) break;
+            if (listL2Label(parent) != null) return true;
+            id = parent.getParentSpanId();
+        }
+        return false;
+    }
+
     private String listL2Label(SpanEntity s) {
         String op = s.getOperationName();
         if (op == null || op.isBlank()) {
             return null;
         }
-        String kind = s.getKind();
-        boolean graphRun = "GRAPH_RUN".equalsIgnoreCase(kind)
-                || op.toLowerCase(Locale.ROOT).startsWith("agent.graph.run");
-        if (graphRun) {
+        if (isWorkflowRun(s)) {
             String name = op.replaceFirst("(?i)^agent\\.graph\\.run[:\\s]*", "").trim();
             if (name.isBlank() || name.equalsIgnoreCase(op)) {
                 Map<String, String> attrs = parseAttributes(s.getAttributes());
@@ -2688,6 +2751,10 @@ public class TraceQueryService {
             return "Chat";
         }
         if (op.startsWith("L2-") || op.startsWith("L2:")) {
+            Map<String, String> attrs = parseAttributes(s.getAttributes());
+            String agent = attrs.get("ai.agent.name");
+            if (agent == null || agent.isBlank()) agent = attrs.get("agent.name");
+            if (agent != null && !agent.isBlank()) return shortL2DisplayName(agent);
             return shortL2DisplayName(op);
         }
         return null;
@@ -3033,6 +3100,17 @@ public class TraceQueryService {
             vo.setTtftMs(nativeRun.models().ttft());
             vo.setTokenTotal(nativeRun.models().tokens());
         } else {
+            // Only a unique entry span can override the observed routing sequence.
+            var roots = spans.stream().filter(s -> isBlank(s.getParentSpanId())
+                    || s.getParentSpanId().chars().allMatch(c -> c == '0')).limit(2).toList();
+            if (roots.size() == 1) {
+                var attrs = parseAttributes(roots.get(0).getAttributes());
+                var terminal = attrs.get("intent");
+                if (!isBlank(terminal) && !isRouterOperation(roots.get(0).getOperationName())
+                        && terminal.matches("[a-zA-Z0-9_.:-]{1,96}")) {
+                    vo.setFinalIntent(terminal);
+                }
+            }
             vo.setLlmCalls((int) spans.stream().filter(s -> "GEN_AI".equals(
                     normalizeSpanKind(s.getOperationName(), parseAttributes(s.getAttributes())))).count());
             String l2Agent = extractFinalL2Agent(spans);
@@ -3776,6 +3854,7 @@ public class TraceQueryService {
         switch (kind) {
             case "BUSINESS_NODE": return "GRAPH_NODE";
             case "SPRING_AI_CALL":
+            case "LLM":
             case "LLM_CALL": return "GEN_AI";
             case "BUSINESS_RUN": return "GRAPH_RUN";
             default: return kind;

@@ -1,3 +1,4 @@
+import { SHOW_COVERAGE_OVERLAY } from './tvdModel';
 import { useI18n } from '../../i18n/I18nProvider';
 import { difySourceStatus } from '../../utils/difyPresentation';
 import { phrase } from '../../i18n/phrases';
@@ -126,18 +127,24 @@ export default function InspectorPanel({
               : fmtD(isOverview && (wall || tvd.difyWorkflow)
                 ? (wall?.durationMs ?? tvd.totalDurationMs) : displayDuration(shown, tvd))}
           </span>
+          {SHOW_COVERAGE_OVERLAY && shown.coverage?.childCount > 0 && shown.coverage.selfMs > 0 && shown.d > 0 && (
+            <span className="tvd-tag tvd-coverage" data-testid="tvd-coverage"
+              title={phrase('斜纹表示未被直接子调用覆盖的时间，可能包含自身执行、等待或未采集的调用。')}>
+              {phrase('自身或未归因 {0}', [fmtD(shown.coverage.selfMs)])} · {(100 * shown.coverage.selfMs / shown.d).toFixed(1)}%
+            </span>
+          )}
           {isOverview && shown.type === 'graph' && (
             <span className="tvd-tag" data-testid="tvd-selected-span-duration">{phrase('当前图运行')} {shown.durationMissing ? phrase('耗时未提供') : fmtD(displayDuration(shown, tvd))}</span>
           )}
           {isOverview && tvd.durationReason === 'BUSINESS_ENVELOPE' && <span className="tvd-tag" data-testid="tvd-duration-source">{phrase('Trace 时长来源：业务网络')}</span>}
-          {shown.clockSkewReason && (
+          {shown.clockSkewReason && shown.parentOverflow !== 0 && (
             <span
               className="tvd-tag tvd-clock-skew"
               data-testid="tvd-clock-skew"
-              title={shown.clockSkewReason}
-              aria-label={`${phrase('时钟疑似偏移')}：${shown.clockSkewReason}`}
+              title={shown.parentOverflow > 0 ? phrase('超出父调用区间 {0} ms', [shown.parentOverflow]) : shown.clockSkewReason}
+              aria-label={`${(shown.parentOverflow > 0 ? phrase('超出父调用区间') : phrase('时钟疑似偏移'))}：${shown.clockSkewReason}`}
             >
-              {phrase('时钟疑似偏移')}
+              {(shown.parentOverflow > 0 ? phrase('超出父调用区间') : phrase('时钟疑似偏移'))}
             </span>
           )}
           {isOverview && wallStart && (
@@ -146,7 +153,7 @@ export default function InspectorPanel({
           {isOverview && wallEnd && tvd.totalDurationMs != null && (
             <span className="tvd-tag" data-testid="tvd-wall-end">{phrase('Trace 结束')} {wallEnd}</span>
           )}
-          {!isRoot && !isOverview && <span className="tvd-tag">{phrase('起点 +')}{fmtD(shown.s || 0)}</span>}
+          {!isRoot && !isOverview && <span className="tvd-tag">{shown.timingKnown === false ? phrase('未采集起点') : phrase('起点 +') + fmtD(shown.s || 0)}</span>}
           {shown.type === 'llm' && !shown.model && <span className="tvd-tag">{phrase('模型未采集')}</span>}
           {!isOverview && shown.model && shown.model !== title && <span className="tvd-tag">{shown.model}</span>}
           {!isOverview && shown.tok && (
@@ -242,6 +249,27 @@ function overviewTokenTotals(tvd) {
   return { totalIn, totalOut, totalCache };
 }
 
+function auxiliarySummary(span, tone) {
+  if (!['recommendation', 'embedding', 'rerank'].includes(span?.type)) return null;
+  const attrs = span.attributes || {};
+  if (['redacted', 'disabled'].includes(attrs[tone === 'in' ? 'ai.io.input.status' : 'ai.io.output.status'])) return null;
+  const fields = tone === 'in'
+    ? [['candidate_count', '候选数'], ['item_count', '输入条数'], ['input_tokens', '输入 Token']]
+    : [['result_count', '有效结果数'], ['output_tokens', '输出 Token'], ['total_tokens', '总 Token']];
+  const rows = fields.flatMap(([key, label]) => {
+    const value = attrs['ai.aux.' + key];
+    return /^\d+$/.test(String(value)) ? [[label, value]] : [];
+  });
+  if (tone === 'out' && ['SUCCESS','ERROR','DEGRADED_EMPTY'].includes(attrs['ai.aux.outcome']))
+    rows.push(['调用结果', attrs['ai.aux.outcome']]);
+  if (!rows.length) return null;
+  return <div className="tvd-sec" data-testid={`tvd-aux-${tone}`}>
+    <div className="tvd-io-note">{phrase('调用摘要 · 未展示原始报文')}</div>
+    <table className="tvd-kvt"><tbody>{rows.map(([label, value]) =>
+      <tr key={label}><th>{phrase(label)}</th><td>{value}</td></tr>)}</tbody></table>
+  </div>;
+}
+
 /** 输入/输出页签（§6.3 三层投影 + 0905 消息分区）：
  * 输入 = SYSTEM 系统提示词 / 历史对话（USER·ASSISTANT，报文无 CONTEXT 字段）/ 当前输入；
  * 输出 = 回复内容 + 流式指标（模型首 token，RUN-004 口径）；L2 截断提示 + L3 rawReserve 关闭态。 */
@@ -258,7 +286,8 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   const deterministic = span && span.attributes && span.attributes['routing.mode'] === 'deterministic';
   const redactOn = getObsRedactUserData();
 
-  if (!io || !io.text) {
+  if (!io || !io.text || (io.text.trim() === 'null' && (span.type === 'http' || isOverview))) {
+    const summary = auxiliarySummary(span, tone);
     const hasErrorBanner = tone === 'out' && span && span.errInfo;
     return (
       <div>
@@ -269,9 +298,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
           </div>
         )}
         {/* 失败 span 已有原始错误框时，"无输出内容"占位是噪音，不再渲染 */}
-        {!hasErrorBanner && <div className="tvd-empty">{phrase(tvd.difyWorkflow
-          ? 'Dify 原生链路未保留输入输出正文。可查看用量、时延和属性。'
-          : ioEmptyReason(span, tone))}</div>}
+        {summary || (!hasErrorBanner && <div className="tvd-empty">{phrase(tvd.difyWorkflow ? 'Dify 原生链路未保留输入输出正文。可查看用量、时延和属性。' : ioEmptyReason(span, tone))}</div>)}
       </div>
     );
   }
@@ -288,6 +315,10 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
 
   return (
     <div className="tvd-sec" data-testid={`tvd-io-${tone}`}>
+      {span.attributes?.[tone === 'in' ? 'ai.io.input.status' : 'ai.io.output.status'] === 'summary'
+        && <div className="tvd-io-note">{phrase('状态摘要 · 仅展示已采集的字段变化、数量和标志')}</div>}
+      {span.attributes?.[tone === 'in' ? 'ai.io.input.status' : 'ai.io.output.status'] === 'truncated'
+        && <div className="tvd-io-note">{phrase('采集时已截断')}</div>}
       {io.valueStatus && (
         <div className="tvd-io-note" data-testid={`tvd-io-format-${tone}`} role="status">
           {io.valueStatus === 'PARSED'
@@ -428,6 +459,8 @@ function MsgSection({ title, messages, onOpenReader, testid }) {
   return (
     <div data-testid={testid}>
       <div className="tvd-sect">{title}</div>
+      {messages.some(m => m.role === 'USER' && m.text.trim() === 'null') &&
+        <div className="tvd-io-note">{phrase('模型收到的 USER 消息是字面值 null，其他上下文请查看同次调用的消息。')}</div>}
       {messages.map((m, i) => (
         <MessageCard key={i} text={m.text} role={m.role.toLowerCase()} onOpenReader={onOpenReader} compact />
       ))}
@@ -558,14 +591,14 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
   return (
     <div className="tvd-sec" data-testid="tvd-tab-mt">
       <div className="tvd-sect">{phrase('时间分解')}</div>
-      {!negative && <div className="tvd-tbreak" data-testid="tvd-tbreak">
+      {!negative && selfMs != null && <div className="tvd-tbreak" data-testid="tvd-tbreak">
         <i style={{ width: `${(selfMs / total) * 100}%`, background: k.c }} title={phrase('自身执行 {0}', [fmtD(selfMs)])} />
         <i style={{ width: `${(childSum / total) * 100}%`, background: '#e5e5e5' }} title={phrase('子级调用 {0}', [fmtD(childSum)])} />
       </div>}
       <span style={{ fontFamily: 'var(--tvd-font-mono)', fontSize: 11.5, color: 'rgba(0,0,0,.55)' }} data-testid="tvd-tbreak-text">
-        {negative ? `${phrase('时钟偏移：原始时长')} ${fmtD(displayDuration(span, tvd))}${phrase('，时间分解不可用')}` : <>
+        {negative ? `${phrase('时钟偏移：原始时长')} ${fmtD(displayDuration(span, tvd))}${phrase('，时间分解不可用')}` : selfMs == null ? phrase('起止时间不完整，时间分解不可用') : <>
           {isOverview ? '' : phrase('起点偏移 +{0}（相对 Trace 起点，不计入本段时长）｜ ', [fmtD(span.s || 0)])}
-          {phrase('自身 ')}<b style={{ color: k.c }}>{fmtD(selfMs)}</b>{phrase(' ｜ 子级 ')}{fmtD(childSum)}
+          {phrase('自身或未归因 ')}<b style={{ color: k.c }}>{fmtD(selfMs)}</b>{phrase(' ｜ 子级 ')}{fmtD(childSum)}
         </>}
       </span>
 

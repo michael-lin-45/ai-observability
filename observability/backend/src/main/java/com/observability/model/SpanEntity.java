@@ -103,6 +103,26 @@ public class SpanEntity {
 
     public SpanEntity() {}
 
+    /** Detached projection for model analytics. Never fetch prompt, response or graph IO here. */
+    public SpanEntity(Long id, String traceId, String spanId, String parentSpanId, String serviceName,
+                      String systemKey, String operationName, String kind, Instant startTime, Instant endTime,
+                      Long durationMs, String clockSkewReason, String statusCode, String attributes) {
+        this.id = id;
+        this.traceId = traceId;
+        this.spanId = spanId;
+        this.parentSpanId = parentSpanId;
+        this.serviceName = serviceName;
+        this.systemKey = systemKey;
+        this.operationName = operationName;
+        this.kind = kind;
+        this.startTime = startTime;
+        this.endTime = endTime;
+        this.durationMs = durationMs;
+        this.clockSkewReason = clockSkewReason;
+        this.statusCode = statusCode;
+        this.attributes = attributes;
+    }
+
     // ── Getters / Setters ──
 
     public Long getId() { return id; }

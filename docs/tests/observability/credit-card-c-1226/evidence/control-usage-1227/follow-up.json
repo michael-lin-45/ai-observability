@@ -1,0 +1,18 @@
+{
+  "checks": [
+    "follow-up"
+  ],
+  "pageErrors": [],
+  "requests": [
+    [
+      "/api/bank/chat/stream",
+      200,
+      "5414af7b655501b2b6ca3ebc795d1fea"
+    ],
+    [
+      "/api/bank/chat/stream",
+      200,
+      "ba61e195f2358941a1b07051e3646c8e"
+    ]
+  ]
+}

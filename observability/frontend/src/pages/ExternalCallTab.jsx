@@ -4,7 +4,7 @@ import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { useAuth } from '../security/AuthContext';
-import { InsightCallLedger, InsightTrend } from '../components/InsightDataPanels';
+import { InsightOverviewCards, InsightCallLedger, InsightTrend } from '../components/InsightDataPanels';
 import InsightRagPanel, { ragScopeLabel } from '../components/InsightRagPanel';
 import { Panel } from '../components/insightPresentation';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
@@ -112,9 +112,13 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
     [metrics]
   );
 
-  // 服务入口请求/服务异常报错率/模型异常报错率已统一归入「Agent 性能」全链路运行概览；外部调用默认聚焦调用明细与 RAG 链路
-  const displayedKpis = diagnostics ? kpis : [];
+  // 服务指标与逐次调用统计分行展示，避免混用分母。
+  const displayedKpis = diagnostics ? kpis : kpis.slice(0, 3);
   const calls = slice?.observations?.calls;
+  const records = Array.isArray(calls) ? calls : [];
+  const recorded = records.filter(row => row.outcomes > 0);
+  const sum = (rows, key) => rows.length && rows.every(row => Number.isFinite(row[key]))
+    ? rows.reduce((total, row) => total + row[key], 0) : null;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const kpisWithValues = displayedKpis.map(({ row }) => row).filter(row => row?.hasValue);
   const allStale = !pending && kpisWithValues.length > 0
@@ -193,13 +197,22 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
             不再逐块手写 `marginBottom: 16` —— 漏一处就会出现「有的挤、有的空」。 */}
         <div className="ix-stack">
           {/* ── ② 关键量：逐项标量纲，不拼同一分母 ── */}
-          {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis ix-kpis--compact">
+          {!diagnostics && (records.length > 0 || displayedKpis.length > 0) && <section data-testid="external-call-overview">
+            <h3 className="ix-perf-overview-title">{phrase('外部调用概览')}</h3>
+            {records.length > 0 && <InsightOverviewCards entries={[
+              ['累计调用次数', sum(records, 'calls'), '#3975b7'],
+              ['已记录成功次数', sum(recorded, 'succeeded'), '#16877f'],
+              ['已记录失败次数', sum(recorded, 'failed'), '#d97706'],
+            ]} />}
+          </section>}
+          {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis ix-kpis--compact ix-kpis--3col">
             {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}
                 testIdPrefix="external-kpi"
                 spec={kpi}
                 row={kpi.row}
+                valueNote={kpi.row?.queryStatus === 'STALE' ? phrase('历史参考') : null}
                 loading={pending}
               />
             ))}
@@ -214,7 +227,7 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
               <p className="ix-chart-note">{phrase('暂未取得调用明细。')}</p>
             </Panel>}
           {/* ── ③ 分来源明细：外部服务 / RAG 链路 / 检索质量各自成组 ── */}
-          {groups.filter(group => diagnostics || (group.key === 'service' && group.rows.some(row => row.hasValue))).map((group) => (
+          {groups.filter(() => diagnostics).map((group) => (
             <details key={group.key} className="ix-card ix-detail-disclosure" open={diagnostics || undefined}>
               <summary>{phrase(group.title)}{!diagnostics && ` · ${phrase('指标明细')}`}</summary>
               <div className="ix-stack ix-stack--tight">
@@ -270,7 +283,7 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
 const KPI_SPECS = [
   { metricId: 'REL-016', label: '服务入口请求', kindLabel: '计数', bg: '#f0f5ff' },
   { metricId: 'REL-005', label: '服务异常报错率', kindLabel: '错误率', bg: '#fff2f0' },
-  { metricId: 'REL-018', label: '模型异常报错率', kindLabel: '错误率', bg: '#fff7e6' },
+  { metricId: 'AGT-019', label: 'Skill 加载/解析失败率', kindLabel: '错误率', bg: '#fff7e6' },
   { metricId: 'QLT-011', label: '检索空结果占比', kindLabel: '占比', bg: '#f9f0ff' },
 ];
 
@@ -279,7 +292,7 @@ const SOURCE_GROUPS = [
   {
     key: 'service',
     title: '外部服务',
-    metricIds: ['REL-016', 'REL-005', 'REL-018'],
+    metricIds: ['REL-016', 'REL-005', 'AGT-019'],
     note: '服务与模型的请求量与错误率分别来自各自合同；错误率是比值，不与请求量相加。',
   },
   {
@@ -307,7 +320,7 @@ const METRIC_COLUMN = {
 const SOURCE_LABEL = {
   'REL-016': '外部服务 · 请求量',
   'REL-005': '外部服务 · 错误率',
-  'REL-018': '模型服务 · 错误率',
+  'AGT-019': 'Skill 加载/解析失败率',
   'RUN-006': 'RAG · 检索',
   'RUN-007': 'RAG · 重排',
   'RUN-008': 'RAG · 检索总耗时',

@@ -1,0 +1,3246 @@
+{
+  "S2": [
+    {
+      "trace": "f4afa9d1313e78fc255a9cc514d5c3dd",
+      "intent": "CARD_RIGHTS_QUERY",
+      "session": "conv-b60e060b-c3a6-4f78-adfd-9b48ad17a277",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 3371
+      },
+      "billed": 3371,
+      "calls": [
+        {
+          "id": "8489a9f24b58117a",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1429,
+          "output": 16
+        },
+        {
+          "id": "6bbc9ea1d5642bf7",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1889,
+          "output": 37
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "8489a9f24b58117a",
+          "id": "7a012875358f00a6"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "6bbc9ea1d5642bf7",
+          "id": "4b2d4b18429a2599"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "query_cards",
+        "api_get_card_list",
+        "parse_card_list",
+        "aggregate_card_list",
+        "check_test_mode",
+        "query_benefits",
+        "assemble_full_benefits",
+        "check_error",
+        "check_bind_card",
+        "thinking_reply",
+        "check_has_benefits",
+        "match_benefit_llm",
+        "assemble_specific_reply",
+        "guide_llm",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "guide_validate",
+        "guide_reply",
+        "check_ad_insert",
+        "benefit_reply"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36
+      },
+      "positionPresent": true,
+      "detail": true,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "2facdf3134a2b6534c9bdb59dd2b927f",
+      "intent": "LOCAL_DEAL",
+      "session": "conv-b60e060b-c3a6-4f78-adfd-9b48ad17a277",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 12709
+      },
+      "billed": 12709,
+      "calls": [
+        {
+          "id": "147071b5a39146b7",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4670,
+          "output": 120
+        },
+        {
+          "id": "18be83539c091f55",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2911,
+          "output": 13
+        },
+        {
+          "id": "69bc02fec6c85906",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4972,
+          "output": 23
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "42a7095c419fd77e",
+          "kind": "RECOMMENDATION",
+          "operation": "beam_recommend",
+          "model": "qwen2.5-0.5b",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": 789,
+          "itemCount": null,
+          "resultCount": 30,
+          "totalTokens": 155,
+          "inputTokens": 65,
+          "outputTokens": 90,
+          "usageState": "MEASURED",
+          "durationMs": 493
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "147071b5a39146b7",
+          "id": "bca396b15e365be6"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "ec41d612e45e092c",
+          "id": "0ccb5989df25b249"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "91aa2c812109b21b",
+          "id": "c53ba98d8509ec84"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "1ff251a8bd270789",
+          "id": "cb3a32c2d63b09ad"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "395c1191199017d6",
+          "id": "fbd714d867d77e84"
+        },
+        {
+          "endpoint": "recommend",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "42a7095c419fd77e",
+          "id": "97cd2e5535cded24"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "18be83539c091f55",
+          "id": "5d3db2bb5aa01887"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "69bc02fec6c85906",
+          "id": "a67e4195d16c0409"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "geo_guard",
+        "params",
+        "search_keyword",
+        "search_name_fallback",
+        "search_vector",
+        "search_default",
+        "search_external",
+        "user_profile",
+        "query_profile",
+        "extract_profile",
+        "query_behavior",
+        "build_sid_query",
+        "behavior_empty_condition",
+        "extract_interaction",
+        "rec_prompt_build",
+        "user_interaction",
+        "eligibility_check",
+        "condition_is_open",
+        "api_query_user_info",
+        "code_cert_no",
+        "policy_ids_process",
+        "check_key_info",
+        "iteration_query_policies",
+        "iteration_start",
+        "query_policy_http",
+        "collect_policy_info",
+        "eligibility_filter",
+        "recommend_model",
+        "supplement_recommend",
+        "fallback_recommend",
+        "supplement_fallback_recommend",
+        "merge_results",
+        "recommend_fallback",
+        "assemble_cards",
+        "copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": true,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "9915932ab2e49865b27654068b6103b7",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-b60e060b-c3a6-4f78-adfd-9b48ad17a277",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2176,
+        "business": 10111
+      },
+      "billed": 12287,
+      "calls": [
+        {
+          "id": "2a7fcadb4567b934",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2100,
+          "output": 76
+        },
+        {
+          "id": "554e1a5b233d2305",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5783,
+          "output": 15
+        },
+        {
+          "id": "28ebb045073818a7",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3748,
+          "output": 46
+        },
+        {
+          "id": "2dca642f6e711350",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 499,
+          "output": 20
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "2a7fcadb4567b934",
+          "id": "80c1a2520cff94df"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "554e1a5b233d2305",
+          "id": "3b6618c8448bf059"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "403a984c88382c37",
+          "id": "f51657190215542c"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "28ebb045073818a7",
+          "id": "e8ddf368761640ba"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "147c21cad599fcb5",
+          "id": "1e5c6d7ca7c7a7b4"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "2dca642f6e711350",
+          "id": "459706655a372fac"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": true,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "deaf9426c9099e9a7da00ff028731c6e",
+      "intent": "POINTS_MALL_BROWSE",
+      "session": "conv-b60e060b-c3a6-4f78-adfd-9b48ad17a277",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 634
+      },
+      "billed": 634,
+      "calls": [
+        {
+          "id": "ceec2c377dd8d9b4",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 614,
+          "output": 20
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "527bb1fdf57aa961",
+          "id": "d8243c170818627a"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_mget",
+          "http": "200",
+          "error": null,
+          "parent": "ac762c9b164589fa",
+          "id": "258e7d30cc9ed33a"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "ceec2c377dd8d9b4",
+          "id": "a0acb10a9e14c639"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "traditional_cif",
+        "condition_is_open",
+        "api_get_cert_no",
+        "code_get_cert_no",
+        "condition_cert_exists",
+        "api_get_cif_id",
+        "code_get_cif_id",
+        "traditional_products",
+        "api_traditional_rec",
+        "parse_traditional_rec",
+        "variable_aggregator",
+        "strip_output",
+        "traditional_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3,
+        "POINTS_PRODUCT": 5
+      },
+      "positionPresent": true,
+      "detail": true,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "c542db0f5e31610e344c6a7beff1ba0e",
+      "intent": "POINTS_MALL_EXTRACT",
+      "session": "conv-b60e060b-c3a6-4f78-adfd-9b48ad17a277",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2343,
+        "business": 8239
+      },
+      "billed": 10582,
+      "calls": [
+        {
+          "id": "cedc61d8c1963f1d",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2179,
+          "output": 164
+        },
+        {
+          "id": "4f4433f4a8dc1b1e",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4405,
+          "output": 36
+        },
+        {
+          "id": "6aa9a0be53a7eda8",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2108,
+          "output": 20
+        },
+        {
+          "id": "37d34a6ebf83abd1",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1656,
+          "output": 14
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "cedc61d8c1963f1d",
+          "id": "74f70eca57f7812d"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "4f4433f4a8dc1b1e",
+          "id": "a543ec8ba338f654"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_msearch",
+          "http": "200",
+          "error": null,
+          "parent": "bc30cef1fc9ce1e1",
+          "id": "e4cd42b0a1fc1317"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "6aa9a0be53a7eda8",
+          "id": "98024fe034bc4d7c"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "37d34a6ebf83abd1",
+          "id": "e591befd9a0fb9cb"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "extract_params",
+        "extract_guard",
+        "extract_retrieve",
+        "extract_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3,
+        "POINTS_PRODUCT": 6
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "f0b4f09b7f04ead6e0d54eb349a9407d",
+      "intent": "POINTS_MALL_BALANCE",
+      "session": "conv-b60e060b-c3a6-4f78-adfd-9b48ad17a277",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 0
+      },
+      "billed": 0,
+      "calls": [],
+      "aux": [],
+      "endpoints": [],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "balance_guard",
+        "api_get_card_list",
+        "parse_card_list",
+        "aggregate_card_list",
+        "balance_query",
+        "api_get_card_list",
+        "code_parse_card_list",
+        "loop_card_balance",
+        "code_get_card_no",
+        "api_get_balance",
+        "code_get_card_balance",
+        "variable_aggregator",
+        "code_merge_variables",
+        "condition_error",
+        "code_max_balance",
+        "balance_reply"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3,
+        "POINTS_PRODUCT": 6
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "D": [
+    {
+      "trace": "cd2092f61e17cc3ff8e4cb83b78b681f",
+      "intent": "POINTS_MALL_EXTRACT",
+      "session": "conv-a97ffd2d-5bf1-435d-a2e4-b7093ff349f4",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2316,
+        "business": 9909
+      },
+      "billed": 12225,
+      "calls": [
+        {
+          "id": "fecfb9bf0107be98",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2160,
+          "output": 156
+        },
+        {
+          "id": "84eacca69a9ae874",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4751,
+          "output": 37
+        },
+        {
+          "id": "bbabba6e252d7aa4",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2154,
+          "output": 14
+        },
+        {
+          "id": "4f619fdf8d4e2917",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1909,
+          "output": 19
+        },
+        {
+          "id": "7cd35c0f10562b9f",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1007,
+          "output": 18
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "25257f608bdd4ef2",
+          "kind": "EMBEDDING",
+          "operation": "embed_batch",
+          "model": "qwen3-embedding",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": null,
+          "itemCount": 1,
+          "resultCount": 1,
+          "totalTokens": 11,
+          "inputTokens": 11,
+          "outputTokens": 0,
+          "usageState": "MEASURED",
+          "durationMs": 532
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "fecfb9bf0107be98",
+          "id": "aabda3dbe0778ef6"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "84eacca69a9ae874",
+          "id": "9db62e1484566313"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_msearch",
+          "http": "200",
+          "error": null,
+          "parent": "fd9ec7424455faf5",
+          "id": "eb48bea3aa985e89"
+        },
+        {
+          "endpoint": "embedding",
+          "operation": "embeddings",
+          "http": "200",
+          "error": null,
+          "parent": "25257f608bdd4ef2",
+          "id": "c6dd088841808179"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "66a256434f868e83",
+          "id": "ff4b4645857dfb4d"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "bbabba6e252d7aa4",
+          "id": "465e8ecbb6c5ba84"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "4f619fdf8d4e2917",
+          "id": "00478701d948cd9f"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "7cd35c0f10562b9f",
+          "id": "b0c278c365cd4db5"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "extract_params",
+        "extract_guard",
+        "extract_retrieve",
+        "extract_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "POINTS_PRODUCT": 2
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "2581bbd395982fa7a0180e5990632108",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-a97ffd2d-5bf1-435d-a2e4-b7093ff349f4",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2231,
+        "business": 9670
+      },
+      "billed": 11901,
+      "calls": [
+        {
+          "id": "f685667b02efaecc",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2100,
+          "output": 131
+        },
+        {
+          "id": "a6514019e9df4b66",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5748,
+          "output": 19
+        },
+        {
+          "id": "ec66e33d90a68ef6",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3416,
+          "output": 46
+        },
+        {
+          "id": "888763f78854b740",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 416,
+          "output": 25
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "f685667b02efaecc",
+          "id": "039cd561be317655"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "a6514019e9df4b66",
+          "id": "706667323ab0e0a3"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "9a62c2eaee69ea87",
+          "id": "a5e8cc8c25af07d1"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "ec66e33d90a68ef6",
+          "id": "739afa4a418a995c"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "14d78c95af909733",
+          "id": "0cf66485261fc3b6"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "888763f78854b740",
+          "id": "eceab6f06d3a300b"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "POINTS_PRODUCT": 2,
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "b3c61b7412d6a87fe6987191fc2a0ec4",
+      "intent": "LOCAL_DEAL",
+      "session": "conv-a97ffd2d-5bf1-435d-a2e4-b7093ff349f4",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 12748
+      },
+      "billed": 12748,
+      "calls": [
+        {
+          "id": "8618b31ac55f3dec",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4724,
+          "output": 120
+        },
+        {
+          "id": "a08c350d9a9af0aa",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2909,
+          "output": 15
+        },
+        {
+          "id": "e4f0dd3027538e54",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4964,
+          "output": 16
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "05b71bbde61d0d61",
+          "kind": "RECOMMENDATION",
+          "operation": "beam_recommend",
+          "model": "qwen2.5-0.5b",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": 98,
+          "itemCount": null,
+          "resultCount": 30,
+          "totalTokens": 155,
+          "inputTokens": 65,
+          "outputTokens": 90,
+          "usageState": "MEASURED",
+          "durationMs": 544
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "8618b31ac55f3dec",
+          "id": "d971499859a37933"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "6777e35c299b5da0",
+          "id": "5251673a0d5b0807"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "b9ba5baa9df8c22b",
+          "id": "563af0c5abe8e3b9"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "31a19d706fc7f229",
+          "id": "6f14b1a7053116b1"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "c9152432b3bde3a7",
+          "id": "c9a115a71106e67d"
+        },
+        {
+          "endpoint": "recommend",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "05b71bbde61d0d61",
+          "id": "1f24029816971c4a"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "a08c350d9a9af0aa",
+          "id": "19782dd795a4a973"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "e4f0dd3027538e54",
+          "id": "50c08b221f361949"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "geo_guard",
+        "params",
+        "search_keyword",
+        "search_name_fallback",
+        "search_vector",
+        "search_default",
+        "search_external",
+        "user_profile",
+        "query_profile",
+        "extract_profile",
+        "query_behavior",
+        "build_sid_query",
+        "behavior_empty_condition",
+        "extract_interaction",
+        "rec_prompt_build",
+        "user_interaction",
+        "eligibility_check",
+        "condition_is_open",
+        "api_query_user_info",
+        "code_cert_no",
+        "policy_ids_process",
+        "check_key_info",
+        "iteration_query_policies",
+        "iteration_start",
+        "query_policy_http",
+        "collect_policy_info",
+        "eligibility_filter",
+        "recommend_model",
+        "supplement_recommend",
+        "fallback_recommend",
+        "supplement_fallback_recommend",
+        "merge_results",
+        "recommend_fallback",
+        "assemble_cards",
+        "copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "POINTS_PRODUCT": 2,
+        "MARKETING_ACTIVITY": 3,
+        "LOCAL_DEAL": 10
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "V2": [
+    {
+      "trace": "07a0ad42f6c57f802f8597dd818ae5cb",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-98ab086b-0e60-4e78-9746-39ab6bfceff1",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2454,
+        "business": 9211
+      },
+      "billed": 11665,
+      "calls": [
+        {
+          "id": "0d4a7e70bb0aff22",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2114,
+          "output": 340
+        },
+        {
+          "id": "6b6e30204f1cdbaf",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5692,
+          "output": 21
+        },
+        {
+          "id": "a92cf3f50794b5ca",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3482,
+          "output": 16
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "c8eabecc4d7716ca",
+          "kind": "EMBEDDING",
+          "operation": "embed_batch",
+          "model": "qwen3-embedding",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": null,
+          "itemCount": 1,
+          "resultCount": 1,
+          "totalTokens": 12,
+          "inputTokens": 12,
+          "outputTokens": 0,
+          "usageState": "MEASURED",
+          "durationMs": 498
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "0d4a7e70bb0aff22",
+          "id": "ceaf833c061d8cca"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "6b6e30204f1cdbaf",
+          "id": "37d2016928884398"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "5d7d0b18feb38e2a",
+          "id": "938aa9f308989716"
+        },
+        {
+          "endpoint": "embedding",
+          "operation": "embeddings",
+          "http": "200",
+          "error": null,
+          "parent": "c8eabecc4d7716ca",
+          "id": "973a01317f269b4a"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "42459e7d2e31024c",
+          "id": "422b0b57f19afda6"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "a92cf3f50794b5ca",
+          "id": "80ba64eddf8eb000"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "9932e0eb890047a4",
+          "id": "3442efcf22372da9"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting"
+      ],
+      "results": {
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "F2": [
+    {
+      "trace": "659d1838736130b40eeddc7ffd4070a4",
+      "intent": "CARD_RIGHTS_QUERY",
+      "session": "conv-92926a54-93c5-4c06-83eb-8285f205ca13",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 3234
+      },
+      "billed": 3234,
+      "calls": [
+        {
+          "id": "88c25831e659df1c",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1429,
+          "output": 16
+        },
+        {
+          "id": "205d20804709901c",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1775,
+          "output": 14
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "88c25831e659df1c",
+          "id": "9daa20628e2ae69f"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "205d20804709901c",
+          "id": "fb8e10b85d16da3c"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "query_cards",
+        "api_get_card_list",
+        "parse_card_list",
+        "aggregate_card_list",
+        "check_test_mode",
+        "query_benefits",
+        "assemble_full_benefits",
+        "check_error",
+        "check_bind_card",
+        "thinking_reply",
+        "check_has_benefits",
+        "match_benefit_llm",
+        "assemble_specific_reply",
+        "guide_llm",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "guide_validate",
+        "guide_reply",
+        "check_ad_insert",
+        "benefit_reply"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "c0ba46957b8a839eb9a3b3d487c4943e",
+      "intent": "LOCAL_DEAL",
+      "session": "conv-92926a54-93c5-4c06-83eb-8285f205ca13",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 11830
+      },
+      "billed": 11830,
+      "calls": [
+        {
+          "id": "c8cb83f6759bbbff",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4081,
+          "output": 122
+        },
+        {
+          "id": "5b9a7312dae69ffc",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2815,
+          "output": 17
+        },
+        {
+          "id": "dfbeee1f7b97472c",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4779,
+          "output": 16
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "a7b3746d8392d9b1",
+          "kind": "RECOMMENDATION",
+          "operation": "beam_recommend",
+          "model": "qwen2.5-0.5b",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": 789,
+          "itemCount": null,
+          "resultCount": 30,
+          "totalTokens": 155,
+          "inputTokens": 65,
+          "outputTokens": 90,
+          "usageState": "MEASURED",
+          "durationMs": 536
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "c8cb83f6759bbbff",
+          "id": "8fa765466a3de6e9"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "d2f005284bc8df69",
+          "id": "2bf0d50e49d5ee37"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "91be688e3f156cf6",
+          "id": "401f36dbe95ab119"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "9aaeb69e0c8a8561",
+          "id": "1d7a78f8b9c4c5a4"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "573b53bbaee1d485",
+          "id": "d7950d398f93625d"
+        },
+        {
+          "endpoint": "recommend",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "a7b3746d8392d9b1",
+          "id": "d23b98ca5dbcd784"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "5b9a7312dae69ffc",
+          "id": "264b7caef8a09e08"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "dfbeee1f7b97472c",
+          "id": "084d2ff43a56c683"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "geo_guard",
+        "params",
+        "search_keyword",
+        "search_name_fallback",
+        "search_vector",
+        "search_default",
+        "search_external",
+        "user_profile",
+        "query_profile",
+        "extract_profile",
+        "query_behavior",
+        "build_sid_query",
+        "behavior_empty_condition",
+        "extract_interaction",
+        "rec_prompt_build",
+        "user_interaction",
+        "eligibility_check",
+        "condition_is_open",
+        "api_query_user_info",
+        "code_cert_no",
+        "policy_ids_process",
+        "check_key_info",
+        "iteration_query_policies",
+        "iteration_start",
+        "query_policy_http",
+        "collect_policy_info",
+        "eligibility_filter",
+        "recommend_model",
+        "supplement_recommend",
+        "fallback_recommend",
+        "supplement_fallback_recommend",
+        "merge_results",
+        "recommend_fallback",
+        "assemble_cards",
+        "copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "81df50fa0fa2226ac7d38a703d0bc16e",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-92926a54-93c5-4c06-83eb-8285f205ca13",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2301,
+        "business": 9622
+      },
+      "billed": 11923,
+      "calls": [
+        {
+          "id": "df4804e79efa9a27",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2179,
+          "output": 122
+        },
+        {
+          "id": "299421e0fd234cd8",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5313,
+          "output": 12
+        },
+        {
+          "id": "d7fdfa4389b14068",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3756,
+          "output": 46
+        },
+        {
+          "id": "6353f25c74e71cd8",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 473,
+          "output": 22
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "df4804e79efa9a27",
+          "id": "5bc8f30911dfe07b"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "299421e0fd234cd8",
+          "id": "d75df97588c54d3b"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "02ee608d9b73b407",
+          "id": "0a944ea1f843237d"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "d7fdfa4389b14068",
+          "id": "fe3090aeee6ceb2c"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "f2ee515fc9364fde",
+          "id": "f31d943b46a5b4e9"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "6353f25c74e71cd8",
+          "id": "c8106b0deeffa409"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "e16cab8b400dee084b1afc50e4ed38b1",
+      "intent": "POINTS_MALL_BROWSE",
+      "session": "conv-92926a54-93c5-4c06-83eb-8285f205ca13",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 596
+      },
+      "billed": 596,
+      "calls": [
+        {
+          "id": "313808ff55d518b3",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 577,
+          "output": 19
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "11d6f777f18c4476",
+          "id": "19cfe2700fe6e8c4"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_mget",
+          "http": "200",
+          "error": null,
+          "parent": "17a0b073e3ca4630",
+          "id": "f4a68e48c07e6177"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "313808ff55d518b3",
+          "id": "7950bcddb852a6f5"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "traditional_cif",
+        "condition_is_open",
+        "api_get_cert_no",
+        "code_get_cert_no",
+        "condition_cert_exists",
+        "api_get_cif_id",
+        "code_get_cif_id",
+        "traditional_products",
+        "api_traditional_rec",
+        "parse_traditional_rec",
+        "variable_aggregator",
+        "strip_output",
+        "traditional_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "MARKETING_ACTIVITY": 3,
+        "POINTS_PRODUCT": 5
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "S": [
+    {
+      "trace": "08c8ff025ac9e56d352634b89836363a",
+      "intent": "CARD_RIGHTS_QUERY",
+      "session": "conv-e4d216e5-267c-4602-b988-dc4c2d51298d",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 3245
+      },
+      "billed": 3245,
+      "calls": [
+        {
+          "id": "09c0a510fd1ca874",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1429,
+          "output": 16
+        },
+        {
+          "id": "91466ac64fbf0fd0",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1775,
+          "output": 25
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "09c0a510fd1ca874",
+          "id": "69124187fc7a119a"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "91466ac64fbf0fd0",
+          "id": "404666679e41292e"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "query_cards",
+        "api_get_card_list",
+        "parse_card_list",
+        "aggregate_card_list",
+        "check_test_mode",
+        "query_benefits",
+        "assemble_full_benefits",
+        "check_error",
+        "check_bind_card",
+        "thinking_reply",
+        "check_has_benefits",
+        "match_benefit_llm",
+        "assemble_specific_reply",
+        "guide_llm",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "guide_validate",
+        "guide_reply",
+        "check_ad_insert",
+        "benefit_reply"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "455362d423dce8336cd3fcc0b9f6ebd1",
+      "intent": "LOCAL_DEAL",
+      "session": "conv-e4d216e5-267c-4602-b988-dc4c2d51298d",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 12698
+      },
+      "billed": 12698,
+      "calls": [
+        {
+          "id": "cd855dc646cafeee",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4659,
+          "output": 120
+        },
+        {
+          "id": "3e1c5b127de0149c",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2909,
+          "output": 15
+        },
+        {
+          "id": "7f64437bd56fddd3",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4972,
+          "output": 23
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "064187f264d64a5d",
+          "kind": "RECOMMENDATION",
+          "operation": "beam_recommend",
+          "model": "qwen2.5-0.5b",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": 789,
+          "itemCount": null,
+          "resultCount": 30,
+          "totalTokens": 155,
+          "inputTokens": 65,
+          "outputTokens": 90,
+          "usageState": "MEASURED",
+          "durationMs": 649
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "cd855dc646cafeee",
+          "id": "384424b5e80bda39"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "74f64643f4addf90",
+          "id": "b79364192a5c7657"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "fd003fcd91b64590",
+          "id": "f47ab9717bb66c29"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "4fc83fcd54e0bd53",
+          "id": "589aff826208f22e"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "ba9f0f019ca774e7",
+          "id": "4d18ae865698e7cd"
+        },
+        {
+          "endpoint": "recommend",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "064187f264d64a5d",
+          "id": "e31211b9ab207a6a"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "3e1c5b127de0149c",
+          "id": "82fd13574ceb488c"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "7f64437bd56fddd3",
+          "id": "9c953e8165a3fdf6"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "geo_guard",
+        "params",
+        "search_keyword",
+        "search_name_fallback",
+        "search_vector",
+        "search_default",
+        "search_external",
+        "user_profile",
+        "query_profile",
+        "extract_profile",
+        "query_behavior",
+        "build_sid_query",
+        "behavior_empty_condition",
+        "extract_interaction",
+        "rec_prompt_build",
+        "user_interaction",
+        "eligibility_check",
+        "condition_is_open",
+        "api_query_user_info",
+        "code_cert_no",
+        "policy_ids_process",
+        "check_key_info",
+        "iteration_query_policies",
+        "iteration_start",
+        "query_policy_http",
+        "collect_policy_info",
+        "eligibility_filter",
+        "recommend_model",
+        "supplement_recommend",
+        "fallback_recommend",
+        "supplement_fallback_recommend",
+        "merge_results",
+        "recommend_fallback",
+        "assemble_cards",
+        "copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "174187b0b606216ee6dee91974f8f4f2",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-e4d216e5-267c-4602-b988-dc4c2d51298d",
+      "technical": "ERROR",
+      "business": "FAILED",
+      "split": {
+        "control": 2295,
+        "business": 5346
+      },
+      "billed": null,
+      "calls": [
+        {
+          "id": "d58cfc78edb0d28e",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2179,
+          "output": 116
+        },
+        {
+          "id": "86078ff733be160c",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5334,
+          "output": 12
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "d58cfc78edb0d28e",
+          "id": "c55c7f502e706c89"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "86078ff733be160c",
+          "id": "6926198ae49786bb"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": null,
+          "error": "java.net.http.HttpConnectTimeoutException",
+          "parent": "a810a7573171c1fe",
+          "id": "80b1266e390c042a"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": null,
+          "error": "java.net.http.HttpConnectTimeoutException",
+          "parent": "a810a7573171c1fe",
+          "id": "9e1f78532fa4518a"
+        }
+      ],
+      "errors": [
+        {
+          "span": "05d090d8003eb5ef",
+          "kind": "HTTP",
+          "error": null
+        },
+        {
+          "span": "80b1266e390c042a",
+          "kind": "HTTP",
+          "error": "java.net.http.HttpConnectTimeoutException"
+        },
+        {
+          "span": "9e1f78532fa4518a",
+          "kind": "HTTP",
+          "error": "java.net.http.HttpConnectTimeoutException"
+        }
+      ],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "fallback"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "6cf44f293083f26541154536a0beca62",
+      "intent": "POINTS_MALL_BROWSE",
+      "session": "conv-e4d216e5-267c-4602-b988-dc4c2d51298d",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 633
+      },
+      "billed": 633,
+      "calls": [
+        {
+          "id": "fac1d072971127ff",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 614,
+          "output": 19
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "1544361ad123d727",
+          "id": "3d880ffedcfa76ff"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_mget",
+          "http": "200",
+          "error": null,
+          "parent": "e3b547e000ec8069",
+          "id": "95c3480db9c430a1"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "fac1d072971127ff",
+          "id": "1c99a3d749ec47b3"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "traditional_cif",
+        "condition_is_open",
+        "api_get_cert_no",
+        "code_get_cert_no",
+        "condition_cert_exists",
+        "api_get_cif_id",
+        "code_get_cif_id",
+        "traditional_products",
+        "api_traditional_rec",
+        "parse_traditional_rec",
+        "variable_aggregator",
+        "strip_output",
+        "traditional_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "POINTS_PRODUCT": 5
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "4a2e91c966fc600a1b4081f2be81dd62",
+      "intent": "POINTS_MALL_EXTRACT",
+      "session": "conv-e4d216e5-267c-4602-b988-dc4c2d51298d",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2316,
+        "business": 8726
+      },
+      "billed": 11042,
+      "calls": [
+        {
+          "id": "c832490d728a6fa1",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2178,
+          "output": 138
+        },
+        {
+          "id": "ef769905e47a674a",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4882,
+          "output": 45
+        },
+        {
+          "id": "c2212e085bb12ee3",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2106,
+          "output": 19
+        },
+        {
+          "id": "128c8157366bafab",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1656,
+          "output": 18
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "c832490d728a6fa1",
+          "id": "94e495cde36456cc"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "ef769905e47a674a",
+          "id": "41f4fb85d211e495"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_msearch",
+          "http": "200",
+          "error": null,
+          "parent": "ef4f8f0dfd790469",
+          "id": "0d048f2e921f30e6"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "c2212e085bb12ee3",
+          "id": "d845a8b536c89f38"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "128c8157366bafab",
+          "id": "bd2e711ecdc0629f"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "extract_params",
+        "extract_guard",
+        "extract_retrieve",
+        "extract_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "POINTS_PRODUCT": 6
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "129dfaa456d72fc8db5b4b9ba6869544",
+      "intent": "POINTS_MALL_BALANCE",
+      "session": "conv-e4d216e5-267c-4602-b988-dc4c2d51298d",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 0
+      },
+      "billed": 0,
+      "calls": [],
+      "aux": [],
+      "endpoints": [],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "balance_guard",
+        "api_get_card_list",
+        "parse_card_list",
+        "aggregate_card_list",
+        "balance_query",
+        "api_get_card_list",
+        "code_parse_card_list",
+        "loop_card_balance",
+        "code_get_card_no",
+        "api_get_balance",
+        "code_get_card_balance",
+        "variable_aggregator",
+        "code_merge_variables",
+        "condition_error",
+        "code_max_balance",
+        "balance_reply"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36,
+        "LOCAL_DEAL": 10,
+        "POINTS_PRODUCT": 6
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "V0": [
+    {
+      "trace": "8f159a6de846982a976d43bd4e8023de",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-f30e2c07-2f82-49de-bd79-042fd64749fc",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2354,
+        "business": 9116
+      },
+      "billed": 11470,
+      "calls": [
+        {
+          "id": "15f2c7aac88a8cb8",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2197,
+          "output": 157
+        },
+        {
+          "id": "702e6d557245a3b0",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5693,
+          "output": 19
+        },
+        {
+          "id": "ecd5a7c370332156",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3390,
+          "output": 14
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "15f2c7aac88a8cb8",
+          "id": "436361a9336304b6"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "702e6d557245a3b0",
+          "id": "6469197b420055d7"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "e7a1abc993dfeebb",
+          "id": "5acb2a3b2e42a4bd"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "ecd5a7c370332156",
+          "id": "3688c3bf24c657cf"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "b452042cf675cf79",
+          "id": "598ff8db5efe353e"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting"
+      ],
+      "results": {
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "V1": [
+    {
+      "trace": "3548545eae59e1a59d0db760a78e1467",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-44553639-cf19-4c40-a727-b4a419a261e3",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2664,
+        "business": 9246
+      },
+      "billed": 11910,
+      "calls": [
+        {
+          "id": "c6a1d30d9c7c9be9",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2194,
+          "output": 470
+        },
+        {
+          "id": "45f150f65e0a4628",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5692,
+          "output": 15
+        },
+        {
+          "id": "8d12a051d41838bf",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3523,
+          "output": 16
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "c6a1d30d9c7c9be9",
+          "id": "8711b1f0777af98a"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "45f150f65e0a4628",
+          "id": "8cb68ef3d5919643"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "6bb7b9c705edb84a",
+          "id": "9697badde355c925"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "8d12a051d41838bf",
+          "id": "b2b875bc22890932"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "cb2db2007b2bb3a5",
+          "id": "11501c7d5fa5bc63"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting"
+      ],
+      "results": {
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "F": [
+    {
+      "trace": "e0be003faa68e0a9cb7b196fc65e46f8",
+      "intent": "CARD_RIGHTS_QUERY",
+      "session": "conv-aa583842-771d-4032-8e55-b027f0c5c0d1",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 3475
+      },
+      "billed": 3475,
+      "calls": [
+        {
+          "id": "b3f36abffb5ea4b3",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1651,
+          "output": 13
+        },
+        {
+          "id": "2710980e37b6d0f4",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1775,
+          "output": 36
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "b3f36abffb5ea4b3",
+          "id": "6fef45e5277ffb32"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "2710980e37b6d0f4",
+          "id": "1e843b557bc9cf25"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "query_cards",
+        "api_get_card_list",
+        "parse_card_list",
+        "aggregate_card_list",
+        "check_test_mode",
+        "query_benefits",
+        "assemble_full_benefits",
+        "check_error",
+        "check_bind_card",
+        "thinking_reply",
+        "check_has_benefits",
+        "match_benefit_llm",
+        "assemble_specific_reply",
+        "guide_llm",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "guide_validate",
+        "guide_reply",
+        "check_ad_insert",
+        "benefit_reply"
+      ],
+      "results": {
+        "CARD_RIGHTS": 36
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": null,
+      "done": null
+    }
+  ],
+  "V3": [
+    {
+      "trace": "a891551ec617b27bf3e6f950da6505aa",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-963095ac-eb10-4355-9883-82fbe8e1b190",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2475,
+        "business": 8655
+      },
+      "billed": 11130,
+      "calls": [
+        {
+          "id": "8d1589dbf32ce016",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2194,
+          "output": 281
+        },
+        {
+          "id": "d03a3eae9add32a6",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5252,
+          "output": 18
+        },
+        {
+          "id": "24ba2a9a5da1bd8e",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3367,
+          "output": 18
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "b107b31349afc725",
+          "kind": "EMBEDDING",
+          "operation": "embed_batch",
+          "model": "qwen3-embedding",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": null,
+          "itemCount": 1,
+          "resultCount": 1,
+          "totalTokens": 12,
+          "inputTokens": 12,
+          "outputTokens": 0,
+          "usageState": "MEASURED",
+          "durationMs": 495
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "8d1589dbf32ce016",
+          "id": "9e73e32d51c1008d"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "d03a3eae9add32a6",
+          "id": "e2ed73a896ff554b"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "9eabf401c453c11a",
+          "id": "a124a53d7b7c2a26"
+        },
+        {
+          "endpoint": "embedding",
+          "operation": "embeddings",
+          "http": "200",
+          "error": null,
+          "parent": "b107b31349afc725",
+          "id": "c7f1e191f5544059"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "23fa3d5a6bd9e9c8",
+          "id": "51482fae4f91875b"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "24ba2a9a5da1bd8e",
+          "id": "1cfea1e246001041"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "bb91ad5b91cabb98",
+          "id": "64746c5b70bbd63a"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting"
+      ],
+      "results": {
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ],
+  "D2": [
+    {
+      "trace": "aa6f7f27c7f9ed2854cb19ae7cccbc36",
+      "intent": "POINTS_MALL_EXTRACT",
+      "session": "conv-d8429759-00f4-418d-88af-1eb7a46009c6",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2308,
+        "business": 9858
+      },
+      "billed": 12166,
+      "calls": [
+        {
+          "id": "b1c94ffd7703d78a",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2160,
+          "output": 148
+        },
+        {
+          "id": "fd5c93efb62fe522",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4751,
+          "output": 37
+        },
+        {
+          "id": "dfe0c8906e2501cf",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2154,
+          "output": 14
+        },
+        {
+          "id": "7300afa2398c9c6d",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 1909,
+          "output": 19
+        },
+        {
+          "id": "bc9122db516ed7e1",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 956,
+          "output": 18
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "13f41cc2becb8e20",
+          "kind": "EMBEDDING",
+          "operation": "embed_batch",
+          "model": "qwen3-embedding",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": null,
+          "itemCount": 1,
+          "resultCount": 1,
+          "totalTokens": 11,
+          "inputTokens": 11,
+          "outputTokens": 0,
+          "usageState": "MEASURED",
+          "durationMs": 428
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "b1c94ffd7703d78a",
+          "id": "afb8ae4df7b84f21"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "fd5c93efb62fe522",
+          "id": "8bc59e66dc99c064"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_msearch",
+          "http": "200",
+          "error": null,
+          "parent": "b30cf8668de38914",
+          "id": "c7352e6d2bb005a3"
+        },
+        {
+          "endpoint": "embedding",
+          "operation": "embeddings",
+          "http": "200",
+          "error": null,
+          "parent": "13f41cc2becb8e20",
+          "id": "8a80022c7144e50f"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "9cb66dd725276be2",
+          "id": "49fc9f37b32f074e"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "dfe0c8906e2501cf",
+          "id": "0785b4f471f7f284"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "7300afa2398c9c6d",
+          "id": "50ec8a02a2d1afac"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "bc9122db516ed7e1",
+          "id": "069c7908826fce74"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "sub_intent",
+        "safety_fence",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "extract_params",
+        "extract_guard",
+        "extract_retrieve",
+        "extract_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "POINTS_PRODUCT": 2
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "cbbb670bb3272ebd469159bb06cef546",
+      "intent": "MARKETING_RECOMMEND",
+      "session": "conv-d8429759-00f4-418d-88af-1eb7a46009c6",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 2334,
+        "business": 9665
+      },
+      "billed": 11999,
+      "calls": [
+        {
+          "id": "ded8f1ccd6f88cd7",
+          "role": "control",
+          "layer": "L1b",
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2179,
+          "output": 155
+        },
+        {
+          "id": "20da10eee477bc12",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 5748,
+          "output": 19
+        },
+        {
+          "id": "4db0b86347c6131e",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 3416,
+          "output": 46
+        },
+        {
+          "id": "95aa00877dafc077",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 419,
+          "output": 17
+        }
+      ],
+      "aux": [],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "ded8f1ccd6f88cd7",
+          "id": "8257aa5e0aa363a0"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "20da10eee477bc12",
+          "id": "00ff1a6f55750bc4"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "3db008d15a44740c",
+          "id": "f0d13dbce8ddebf0"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "4db0b86347c6131e",
+          "id": "8dd39e3bb7f11945"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "42281f017d3b6887",
+          "id": "fc64a084edd913b0"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "95aa00877dafc077",
+          "id": "80be19d39173e305"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "params",
+        "search_keyword",
+        "search_vector",
+        "select_llm",
+        "select_parse",
+        "recommend_qualification",
+        "recommend_parse_filter",
+        "recommend_check",
+        "recommend_requery",
+        "recommend_copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "POINTS_PRODUCT": 2,
+        "MARKETING_ACTIVITY": 3
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    },
+    {
+      "trace": "4459d90de40bfc8cc63a3329b703d3a9",
+      "intent": "LOCAL_DEAL",
+      "session": "conv-d8429759-00f4-418d-88af-1eb7a46009c6",
+      "technical": "OK",
+      "business": "COMPLETED",
+      "split": {
+        "control": 0,
+        "business": 12542
+      },
+      "billed": 12542,
+      "calls": [
+        {
+          "id": "c519ea6ed76c8fae",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4716,
+          "output": 120
+        },
+        {
+          "id": "30aa6ca33f3474a8",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 2921,
+          "output": 16
+        },
+        {
+          "id": "3f4461da776d3e3d",
+          "role": "business",
+          "layer": null,
+          "model": "sensenova-6.8-flash-lite",
+          "input": 4753,
+          "output": 16
+        }
+      ],
+      "aux": [
+        {
+          "spanId": "8d10046f7f952173",
+          "kind": "RECOMMENDATION",
+          "operation": "beam_recommend",
+          "model": "qwen2.5-0.5b",
+          "outcome": "SUCCESS",
+          "attemptCount": 1,
+          "retryCount": 0,
+          "failed": false,
+          "candidateCount": 98,
+          "itemCount": null,
+          "resultCount": 30,
+          "totalTokens": 155,
+          "inputTokens": 65,
+          "outputTokens": 90,
+          "usageState": "MEASURED",
+          "durationMs": 469
+        }
+      ],
+      "endpoints": [
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "c519ea6ed76c8fae",
+          "id": "471a50a78404d6c9"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "bd81319fd649ed43",
+          "id": "49e14784516e6906"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "c9b5c43d1c1ece0e",
+          "id": "8d601923a9d13184"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "6b6d8f29b19fd499",
+          "id": "f3f930327a25e323"
+        },
+        {
+          "endpoint": "es",
+          "operation": "_search",
+          "http": "200",
+          "error": null,
+          "parent": "841686b00349a516",
+          "id": "c4b27ae6f4204ac6"
+        },
+        {
+          "endpoint": "recommend",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "8d10046f7f952173",
+          "id": "6cfd1292f789eb71"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "30aa6ca33f3474a8",
+          "id": "21cce82e01f304a0"
+        },
+        {
+          "endpoint": "chat",
+          "operation": "completions",
+          "http": "200",
+          "error": null,
+          "parent": "3f4461da776d3e3d",
+          "id": "67c285090da0b17f"
+        }
+      ],
+      "errors": [],
+      "steps": [
+        "prepare",
+        "geo_guard",
+        "params",
+        "search_keyword",
+        "search_name_fallback",
+        "search_vector",
+        "search_default",
+        "search_external",
+        "user_profile",
+        "query_profile",
+        "extract_profile",
+        "query_behavior",
+        "build_sid_query",
+        "behavior_empty_condition",
+        "extract_interaction",
+        "rec_prompt_build",
+        "user_interaction",
+        "eligibility_check",
+        "condition_is_open",
+        "api_query_user_info",
+        "code_cert_no",
+        "policy_ids_process",
+        "check_key_info",
+        "iteration_query_policies",
+        "iteration_start",
+        "query_policy_http",
+        "collect_policy_info",
+        "eligibility_filter",
+        "recommend_model",
+        "supplement_recommend",
+        "fallback_recommend",
+        "supplement_fallback_recommend",
+        "merge_results",
+        "recommend_fallback",
+        "assemble_cards",
+        "copywriting",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result",
+        "code_exec_2",
+        "safety_fence_http",
+        "extract_result"
+      ],
+      "results": {
+        "POINTS_PRODUCT": 2,
+        "MARKETING_ACTIVITY": 3,
+        "LOCAL_DEAL": 10
+      },
+      "positionPresent": true,
+      "detail": null,
+      "scroll": null,
+      "internalLeak": false,
+      "done": true
+    }
+  ]
+}

@@ -206,7 +206,7 @@ tests:
         eval_time: 10m
         exp_samples: []
 
-  # REL-018 must produce a real zero when calls started but none failed.
+  # Prometheus alone cannot infer a zero without a failure-series baseline.
   - interval: 15s
     input_series:
       - series: 'workbuddy_llm_call_started_total{application="demo",model="qwen"}'
@@ -214,8 +214,32 @@ tests:
     promql_expr_test:
       - expr: 'workbuddy:metric:window_value{metric_id="REL-018",window="5m",statistic="value"}'
         eval_time: 10m
+        exp_samples: []
+
+  # A first failed scrape at 9m45s is not allowed to masquerade as zero.
+  - interval: 15s
+    input_series:
+      - series: 'workbuddy_llm_call_started_total{application="demo",model="qwen",model_kind="EMBEDDING",invocation_scene="INDEX"}'
+        values: '0+1x40'
+      - series: 'workbuddy_llm_call_failed_total{application="demo",model="qwen",model_kind="EMBEDDING",invocation_scene="INDEX",error_type="provider_error"}'
+        values: '_x38 1 1'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-018",window="5m",statistic="value"}'
+        eval_time: 10m
+        exp_samples: []
+
+  # A paired and observed zero is distinct from a missing or partial stream.
+  - interval: 15s
+    input_series:
+      - series: 'workbuddy_llm_call_started_total{application="demo",model="qwen",model_kind="GENERATION",invocation_scene="ONLINE"}'
+        values: '0+1x40'
+      - series: 'workbuddy_llm_call_failed_total{application="demo",model="qwen",model_kind="GENERATION",invocation_scene="ONLINE",error_type="provider_error"}'
+        values: '0+0x40'
+    promql_expr_test:
+      - expr: 'workbuddy:metric:window_value{metric_id="REL-018",window="5m",statistic="value"}'
+        eval_time: 10m
         exp_samples:
-          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",metric_id="REL-018",statistic="value",window="5m"}'
+          - labels: 'workbuddy:metric:window_value{application="demo",instrument="derived",invocation_scene="ONLINE",metric_id="REL-018",model_kind="GENERATION",statistic="value",window="5m"}'
             value: 0
 
   # A matching HTTP count for /query cannot certify either whole-Root completion or full input coverage.

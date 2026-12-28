@@ -37,6 +37,112 @@ class AgentPerformanceWindowTest {
         return service;
     }
 
+    @Test void equalLengthWindowsNeverServeThePreviousResultAndRespectTheUpperBound() {
+        var a = modelSpan("a", "{\"gen_ai.operation.name\":\"chat\",\"ai.token.input\":5,\"ai.token.output\":2}");
+        var b = modelSpan("b", "{\"gen_ai.operation.name\":\"chat\",\"ai.token.input\":9,\"ai.token.output\":3}");
+        a.setStartTime(end.minusSeconds(600));
+        b.setStartTime(end.minusSeconds(300));
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
+                .thenReturn(List.of(a,b), List.of(b));
+        var reader = service();
+        for (int offset : List.of(600, 300, 600)) {
+            var response = reader.getPerformance(end.minusSeconds(offset), end.minusSeconds(offset - 300), "llm", scope);
+            assertThat(((Map<?,?>) response.get("kpis")).get("totalTokens")).isEqualTo(offset == 600 ? 7L : 12L);
+        }
+    }
+
+    @Test void modelCallUsageOwnsBothDimensionsEvenIfABucketIsLargerOrMissingACall() {
+        var first = modelSpan("provider", """
+                {"gen_ai.operation.name":"chat","gen_ai.request.model":"qwen","agent_id":"sales",
+                 "gen_ai.usage.input_tokens":100,"gen_ai.usage.output_tokens":20}
+                """);
+        var second = modelSpan("router", """
+                {"gen_ai.operation.name":"chat","gen_ai.request.model":"qwen","agent_id":"routing",
+                 "ai.token.input":30,"ai.token.output":4}
+                """);
+        var aux = modelSpan("ranking", """
+                {"ai.aux.kind":"RECOMMENDATION","gen_ai.operation.name":"chat","ai.token.input":1000,"ai.token.output":100}
+                """);
+        when(spans.findModelAnalyticsSpans(any(),any(),any()))
+                .thenReturn(List.of(first, second, first, aux));
+        for (double bucket : List.of(100d, 9999d)) {
+            var s = service(q -> {
+                if (!q.metricId().equals("RUN-011")) return MetricQueryResult.noData(q, "test");
+                return new MetricQueryResult(q.metricId(), q.canonicalName(), q.window(),
+                        List.of(tokenPoint("mbank-demo", true, bucket, Map.of("agent_id","other-label"))),
+                        MetricDataStatus.FRESH,end,0,"test");
+            });
+            for (String dim : List.of("agent","llm")) {
+                var response = s.getPerformance(end.minusSeconds(300),end,dim,scope);
+                var kpis = (Map<?,?>)response.get("kpis");
+                assertThat(kpis.get("totalCalls")).isEqualTo(2L);
+                assertThat(kpis.get("totalTokens")).isEqualTo(154L);
+                assertThat(kpis.get("inputTokens")).isEqualTo(130L);
+                assertThat(kpis.get("outputTokens")).isEqualTo(24L);
+                var rows = (List<?>) ((Map<?,?>)response.get("tables")).get(dim);
+                assertThat(rows.stream().mapToLong(x -> (Long)((Map<?,?>)x).get("totalTokens")).sum()).isEqualTo(154L);
+            }
+        }
+    }
+
+    @Test void missingUsageCannotBeFilledByAnUnrelatedBucketOrAnotherCall() {
+        var a = modelSpan("one", "{\"gen_ai.operation.name\":\"chat\",\"ai.token.input\":9}");
+        var b = modelSpan("two", "{\"gen_ai.operation.name\":\"chat\",\"ai.token.output\":2}");
+        when(spans.findModelAnalyticsSpans(any(),any(),any())).thenReturn(List.of(a,b));
+        var s = service();
+        for (String dim : List.of("agent","llm")) {
+            var kpis = (Map<?,?>)s.getPerformance(null,end,dim,scope).get("kpis");
+            assertThat(kpis.get("totalCalls")).isEqualTo(2L);
+            assertThat(kpis.get("totalTokens")).isNull();
+            assertThat(kpis.get("reportedTokens")).isNull();
+            assertThat(kpis.get("inputTokens")).isEqualTo(9L);
+            assertThat(kpis.get("outputTokens")).isEqualTo(2L);
+        }
+    }
+
+    @Test void reportedSubtotalIncludesFailedCallsWithUsageButNeverGuessesMissingTokens() {
+        var a = modelSpan("a", """
+                {"gen_ai.operation.name":"chat","ai.token.input":9,"ai.token.output":2}
+                """);
+        a.setStatusCode("ERROR");
+        var b = modelSpan("b", """
+                {"gen_ai.operation.name":"chat"}
+                """);
+        when(spans.findModelAnalyticsSpans(any(),any(),any())).thenReturn(List.of(a,b));
+        var kpis = (Map<?,?>)service().getPerformance(null,end,"llm",scope).get("kpis");
+        assertThat(kpis.get("totalTokens")).isNull();
+        assertThat(kpis.get("reportedTokens")).isEqualTo(11L);
+        assertThat(kpis.get("reportedTokenCalls")).isEqualTo(1L);
+    }
+
+    @Test void aNativeRollingPointAtTheLeftEdgeBelongsToThePreviousWindow() {
+        var s = service(q -> {
+            if (!q.metricId().equals("RUN-011")) return MetricQueryResult.noData(q, "test");
+            var previous = new MetricPoint(end.minusSeconds(300), 1200d, null, null, null, null,
+                    null, Map.of("model", "qwen"), "mbank-demo");
+            return new MetricQueryResult(q.metricId(), q.canonicalName(), q.window(),
+                    List.of(previous, tokenPoint("mbank-demo", true, 15d, Map.of())),
+                    MetricDataStatus.FRESH, end, 0, "test");
+        });
+        var kpis = (Map<?,?>)s.getPerformance(end.minusSeconds(300), end, "llm", scope).get("kpis");
+        assertThat(kpis.get("inputTokens")).isEqualTo(15L);
+        assertThat(kpis.get("totalCalls")).isNull();
+    }
+
+    @Test void aReportedTotalNeedsNoInventedSplitAndMalformedTotalsRemainUnknown() {
+        var total = modelSpan("total", "{\"gen_ai.operation.name\":\"chat\",\"ai.token.total\":42}");
+        var invalid = modelSpan("bad", """
+                {"gen_ai.operation.name":"chat","ai.token.input":10,"ai.token.output":1,"ai.token.total":12}
+                """);
+        when(spans.findModelAnalyticsSpans(any(),any(),any()))
+                .thenReturn(List.of(total), List.of(invalid));
+        var kpis = (Map<?,?>)service().getPerformance(null,end,"llm",scope).get("kpis");
+        assertThat(kpis.get("totalTokens")).isEqualTo(42L);
+        assertThat(kpis.get("inputTokens")).isNull();
+        assertThat(kpis.get("outputTokens")).isNull();
+        assertThat(((Map<?,?>)service().getPerformance(null,end,"llm",scope).get("kpis")).get("totalTokens")).isNull();
+    }
+
     @Test void assignsNativeTokenFactsToTheDeclaredAgentWithoutGuessingUnattributedUsage() {
         String jiuwen = "mobile-bank-jiuwen-java";
         var model = modelSpan("jiuwen-model", """
@@ -44,8 +150,6 @@ class AgentPerformanceWindowTest {
                  "gen_ai.usage.input_tokens":100,"gen_ai.usage.output_tokens":40}
                 """);
         model.setSystemKey(jiuwen);
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
-                .thenReturn(List.of(model));
         var service = service(q -> {
             boolean input = "RUN-011".equals(q.metricId());
             if (!input && !"RUN-012".equals(q.metricId())) return MetricQueryResult.noData(q, "window-fixture");
@@ -69,12 +173,27 @@ class AgentPerformanceWindowTest {
                         tuple(jiuwen + "/named-router", 12L, 4L, 16L));
 
         var llm = service.getPerformance(null, end, "llm", bothSystems);
+        var token = service.getPerformance(null, end, "token", bothSystems);
+        assertThat(token.get("kpis")).isEqualTo(llm.get("kpis"));
+        assertThat(token.get("usageByIntent")).isEqualTo(llm.get("usageByIntent"));
         @SuppressWarnings("unchecked")
         var llmTables = (Map<String, List<Map<String, Object>>>) llm.get("tables");
         assertThat(llmTables.get("llm")).extracting(row -> row.get("model"), row -> row.get("inputTokens"),
                 row -> row.get("outputTokens")).containsExactlyInAnyOrder(
                         tuple(jiuwen + "/qwen", 120L, 46L), tuple("mbank-demo/qwen", 60L, 20L));
         assertThat(queries).allSatisfy(query -> assertThat(query.grantedSystemKeys()).containsExactlyInAnyOrder(jiuwen, "mbank-demo"));
+
+        // Once one system has collected calls, the other must retain its native-only usage.
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
+                .thenReturn(List.of(model));
+        service.invalidateCache();
+        for (String dim : List.of("agent", "llm")) {
+            var response = service.getPerformance(null, end, dim, bothSystems);
+            assertThat(((Map<?,?>)response.get("kpis")).get("totalTokens")).isEqualTo(220L);
+            var rows = (List<?>)((Map<?,?>)response.get("tables")).get(dim);
+            assertThat(rows.stream().map(r -> (String)((Map<?,?>)r).get("tokenSource")))
+                    .containsExactlyInAnyOrder("COLLECTED_CALLS", "METRIC");
+        }
     }
 
     private MetricPoint tokenPoint(String system, boolean input, double value, Map<String, String> labels) {
@@ -82,6 +201,22 @@ class AgentPerformanceWindowTest {
         tags.put("gen_ai.request.model", "qwen");
         tags.put("gen_ai.token.type", input ? "input" : "output");
         return new MetricPoint(end, value, null, null, null, null, null, tags, system);
+    }
+
+    @Test void streamingHistogramAliasRetainsUnpairedFirstTokens() {
+        var attrs = """
+                {"gen_ai.operation.name":"chat","gen_ai.request.model":"example","agent.name":"demo",
+                 "streaming":true,"gen_ai.client.operation.time_to_first_chunk":300.5,"gen_ai.usage.output_tokens":10}
+                """;
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
+                .thenReturn(List.of(modelSpan("paired", attrs), modelSpan("single", attrs.replace(":10}", ":1}")),
+                        modelSpan("sync", attrs.replace("true", "false")), modelSpan("invalid", attrs.replace("300.5", "901"))));
+        var response = service().getPerformance(null, end, "agent", scope);
+        @SuppressWarnings("unchecked")
+        var tables = (Map<String, List<Map<String, Object>>>) response.get("tables");
+        assertThat(tables.get("agent")).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("streamTtftSamples", 2).containsEntry("streamTtftP50", 300.5d)
+                .containsEntry("pairedSamples", 1).containsEntry("tpotP50", 49.95d));
     }
 
     @Test void onlyPairsStreamingTextWithObservedOutputTokens() {
@@ -93,7 +228,7 @@ class AgentPerformanceWindowTest {
                 {"gen_ai.operation.name":"chat","gen_ai.response.model":"qwen","agent.name":"wealth",
                  "llm.first_token_time":100,"ai.token.output":10}
                 """);
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
                 .thenReturn(List.of(streamed, sync));
         var service = service();
         var response = service.getPerformance(null, end, "agent", scope);
@@ -115,7 +250,7 @@ class AgentPerformanceWindowTest {
         var aligned = providerSpan("aligned", started, started.plusMillis(120), started.plusMillis(920));
         var historicalClockShift = providerSpan("clock-shift", started, started.minusSeconds(3600), started.plusMillis(920));
         var missingSpanStart = providerSpan("missing-start", null, started, started.plusMillis(920));
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
                 .thenReturn(List.of(aligned, historicalClockShift, missingSpanStart));
 
         var response = service().getPerformance(null, end, "agent", scope);
@@ -145,7 +280,7 @@ class AgentPerformanceWindowTest {
     }
 
     @Test void groupsMeasuredTokensOnlyWhenAStoredIntentMatchesTheSameTraceAndSystem() {
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
                 .thenReturn(List.of(modelSpan("stream", """
                         {"gen_ai.operation.name":"chat","gen_ai.response.model":"qwen","ai.token.output":10}
                         """)));
@@ -172,7 +307,7 @@ class AgentPerformanceWindowTest {
         var retrieval = springSpan("rag", "trace-one", null, "RAG:retrieve", 800, 60);
         var fromNextBucket = springSpan("from-tail", "trace-one", null, "ContextRouter-LLM:qwen", 30, 4);
         fromNextBucket.setStartTime(end);
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
                 .thenReturn(List.of(first, second, third, retrieval, fromNextBucket));
         var service = service();
         var turns = installTurns(service);
@@ -197,7 +332,7 @@ class AgentPerformanceWindowTest {
         var guessed = springSpan("model-guessed", "trace-exact", null, "planNode-LLM:other", 10, 5);
         var missing = springSpan("no-model", "trace-exact", null, "planNode-LLM:qwen", 10, 5);
         missing.setAttributes("{\"ai.token.input\":10,\"ai.token.output\":5}");
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
                 .thenReturn(List.of(foreignTurn, ambiguous, guessed, missing));
         var service = service();
         var turns = installTurns(service);
@@ -218,7 +353,7 @@ class AgentPerformanceWindowTest {
         provider.setParentSpanId("wrapper");
         var nestedWrapper = springSpan("nested-wrapper", "trace", "nested-provider", "client-LLM:qwen", 20, 6);
         var independent = springSpan("independent", "trace", null, "router-LLM:qwen", 9, 2);
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
                 .thenReturn(List.of(wrapper, provider, nestedWrapper, independent));
         var service = service();
         var turns = installTurns(service);
@@ -229,6 +364,11 @@ class AgentPerformanceWindowTest {
 
         assertThat(service.getPerformance(null, end, "llm", scope).get("usageByIntent")).isEqualTo(List.of(
                 new AgentPerformanceService.IntentUsage("mbank-demo", "WEALTH", "qwen", 29L, 8L, 2, 2, 2)));
+        for (String dim : List.of("llm", "agent")) {
+            var kpis = (Map<?,?>)service.getPerformance(null, end, dim, scope).get("kpis");
+            assertThat(kpis.get("totalCalls")).isEqualTo(2L);
+            assertThat(kpis.get("totalTokens")).isEqualTo(37L);
+        }
     }
 
     private SessionTurnRepository installTurns(AgentPerformanceService service) {
@@ -261,7 +401,7 @@ class AgentPerformanceWindowTest {
                 """);
         call.setParentSpanId("dispatch");
         call.setStatusCode("ERROR");
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
                 .thenReturn(List.of(dispatch, call));
         for (String dimension : List.of("agent", "llm")) {
             var kpis = (Map<?, ?>) service().getPerformance(null, end, dimension, scope).get("kpis");
@@ -278,7 +418,7 @@ class AgentPerformanceWindowTest {
         samples.add(modelSpan("search", "{\"agent.name\":\"bank\",\"ai.span.kind\":\"RAG\"}"));
         samples.add(modelSpan("lookup", "{\"agent.name\":\"bank\",\"ai.span.kind\":\"TOOL\"}"));
         samples.forEach(span -> span.setKind("GEN_AI"));
-        when(spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(any(), any(), any()))
+        when(spans.findModelAnalyticsSpans(any(), any(), any()))
                 .thenReturn(samples);
         for (String dimension : List.of("agent", "llm")) {
             var kpis = (Map<?, ?>) service().getPerformance(null, end, dimension, scope).get("kpis");

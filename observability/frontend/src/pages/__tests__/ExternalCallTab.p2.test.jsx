@@ -80,8 +80,8 @@ function externalSlice(snapshotId = SNAP_ID) {
         ruleStatus: 'NO_DATA',
       }),
       metricRow({
-        metricId: 'REL-018',
-        displayName: '模型服务异常报错率',
+        metricId: 'AGT-019',
+        displayName: 'Skill 加载/解析失败率',
         unit: '1',
         displayUnit: '%',
         value: null,
@@ -317,7 +317,7 @@ test('P2-7 分来源呈现：外部服务 / RAG 链路 / 检索质量三组各�
   expect(screen.getByTestId('external-group-retrieval').getAttribute('data-row-count')).toBe('1');
 });
 
-test.each([false, true])('外部调用默认聚焦调用明细与 RAG 链路，不再重复显示服务概览卡与历史提示条（含当窗指标 %s）', async hasFreshMetric => {
+test.each([false, true])('外部调用默认聚焦调用明细与 RAG 链路，将服务指标合并到概览并隐藏重复的表格（含当窗指标 %s）', async hasFreshMetric => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   const slice = externalSlice();
   const metrics = [metricRow({ metricId: 'REL-016', value: 8,
@@ -330,7 +330,10 @@ test.each([false, true])('外部调用默认聚焦调用明细与 RAG 链路，�
   await waitSettled('external-tab');
 
   expect(within(screen.getByTestId('insight-call-ledger')).getByText('已记录调用 3 次')).toBeVisible();
-  expect(screen.queryByTestId('external-kpis')).not.toBeInTheDocument();
+  const overview = screen.getByTestId('external-call-overview');
+  expect(Array.from(overview.querySelectorAll('.ix-kpi__value'), el => el.textContent)).toEqual(['3', '3', '0']);
+  expect(screen.getByTestId('external-kpis').children).toHaveLength(3);
+  expect(screen.queryByTestId('external-group-service')).toBeNull();
   expect(screen.queryByTestId('external-stale-banner')).not.toBeInTheDocument();
 });
 
@@ -340,7 +343,7 @@ test('P2-7 四张 KPI 逐项标量纲，请求量与错误率不得共用同一�
 
   expect(screen.getByTestId('external-kpi-REL-016').textContent).toContain('计数');
   expect(screen.getByTestId('external-kpi-REL-005').textContent).toContain('错误率');
-  expect(screen.getByTestId('external-kpi-REL-018').textContent).toContain('错误率');
+  expect(screen.getByTestId('external-kpi-AGT-019').textContent).toContain('错误率');
   expect(screen.getByTestId('external-kpi-QLT-011').textContent).toContain('占比');
 });
 

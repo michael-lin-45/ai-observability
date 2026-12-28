@@ -212,7 +212,18 @@ describe('Trace detail selected nested graph canvas', () => {
     expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="recommend_catalog"]')).not.toBeNull();
   });
 
+  test('anonymous inline snapshot belongs to its own run when all observed nodes agree', async () => {
+    const { graph_id, ...snapshot } = childDefinition;
+    render(<TraceDetailDrawer visible trace={traceWithChildDefinition({ ...snapshot, graphId: null })} onClose={() => {}} />);
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+    selectSpan(CHILD_GRAPH_SPAN_ID);
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', CHILD_GRAPH_ID));
+    expect(screen.queryByTestId('tvd-business-graph-status')).toBeNull();
+    expect(screen.getByTestId('tvd-gsvg').querySelectorAll('path.g-edge[data-from][data-to]')).toHaveLength(3);
+  });
+
   test.each([
+    ['anonymous with missing nodes', { graphId: null, nodes: [{ id: 'other' }], edges: [] }],
     ['missing', null],
     ['mismatched graph_id', { ...childDefinition, graph_id: 'bank.wealth.other.v1' }],
     ['conflicting graphId/graph_id aliases', { ...childDefinition, graphId: 'bank.wealth.other.v1' }],
@@ -419,15 +430,27 @@ function mockAllDefinitions() {
 }
 
 describe('Package G — Dynamic on-demand subgraph UI (G05/G07/G09/G10)', () => {
+  test('switching traces with identical graph hashes reloads the cleared definitions', async () => {
+    mockAllDefinitions();
+    const drawer = id => <TraceDetailDrawer visible trace={buildMultiRunDynamicTrace(id)} onClose={() => {}} />;
+    const { rerender } = render(drawer('first-run'));
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-hash', G_HASH_ROOT));
+    rerender(drawer('next-run'));
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+    await waitFor(() => expect(fetchGraphDefinitionMock).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-hash', G_HASH_ROOT));
+  });
+
   test('G05: fetches deduplicated per-run definitions, renders 子流程 ×2 selector with keyboard nav, and drills through grandchild breadcrumbs', async () => {
     mockAllDefinitions();
     render(<TraceDetailDrawer visible trace={buildMultiRunDynamicTrace()} onClose={() => {}} />);
     fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
 
-    // Default root view resolves dynamically to order.flow.v1 and shows version badge
+    // Default root view resolves dynamically to order.flow.v1 without a visible version badge
     await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
     expect(canvas()).toHaveAttribute('data-graph-hash', G_HASH_ROOT);
-    expect(screen.getByTestId('tvd-g-def-version')).toHaveTextContent(`rev 1 · ${G_HASH_ROOT.slice(0, 8)}`);
+    expect(screen.queryByTestId('tvd-g-def-version')).toBeNull();
 
     // Two sibling instances of same child hash share a single fetch request (3 total: root, child, grandchild)
     expect(fetchGraphDefinitionMock).toHaveBeenCalledTimes(3);
@@ -472,7 +495,7 @@ describe('Package G — Dynamic on-demand subgraph UI (G05/G07/G09/G10)', () => 
     // Single grandchild badge on sub_work -> click drills straight into grandchild
     const gcTrigger = screen.getByTestId('tvd-subflow-trigger');
     expect(gcTrigger).toHaveAttribute('data-subflow-count', '1');
-    expect(gcTrigger).toHaveTextContent('展开子流程');
+    expect(gcTrigger).toHaveTextContent('进入子流程');
     fireEvent.click(gcTrigger);
     await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-run-id', 'run-gc-01'));
     expect(canvas()).toHaveAttribute('data-graph-id', 'leaf.step.v1');
@@ -526,18 +549,15 @@ describe('Package G — Dynamic on-demand subgraph UI (G05/G07/G09/G10)', () => 
     fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
     await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
 
-    // View modes & only-executed toggle
-    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
-    await waitFor(() => expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="optional_unused"]')).not.toBeNull());
-    fireEvent.click(screen.getByTestId('tvd-gexecuted-only'));
-    await waitFor(() => expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="optional_unused"]')).toBeNull());
-
-    fireEvent.click(screen.getByTestId('tvd-mode-full'));
-    expect(screen.getByTestId('tvd-collected-title')).toHaveTextContent('已采集调用');
-    fireEvent.click(screen.getByTestId('tvd-mode-compact'));
-    expect(screen.getByTestId('tvd-collected-title')).toHaveTextContent('已采集调用');
-    fireEvent.click(screen.getByTestId('tvd-mode-business'));
-    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
+    expect(screen.queryByTestId('tvd-mode-compact')).toBeNull();
+    expect(screen.queryByTestId('tvd-g-def-version')).toBeNull();
+    expect(screen.getByTestId('tvd-gfull')).toHaveAttribute('aria-pressed', 'true');
+    for (const key of ['tvd-gfull', 'tvd-gexecuted-only', 'tvd-gfull']) {
+      fireEvent.click(screen.getByTestId(key));
+      expect(screen.getByTestId(key)).toHaveAttribute('aria-pressed', 'true');
+      expect(!!canvas().querySelector('[data-nodeid="optional_unused"]')).toBe(key === 'tvd-gfull');
+      expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1');
+    }
 
     // Customize parent zoom, scroll, selection, and playback step
     fireEvent.click(screen.getByTestId('tvd-gzoom-in'));

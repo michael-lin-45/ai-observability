@@ -116,7 +116,11 @@ describe('TC-TVD-001 kind 映射', () => {
       expect(TVD_KIND.mcp.label).toBe('MCP 工具');
       expect(TVD_KIND.guardrail.label).toBe('安全校验');
       expect(TVD_KIND.agent.label).toBe('Agent');
-      expect(Object.keys(TVD_KIND)).toHaveLength(15);
+      expect(TVD_KIND.gateway.label).toBe('网关');
+      expect(TVD_KIND.knowledge.label).toBe('知识检索流程');
+      expect(toTvdType('OTHER', { 'rag.source': 'catalog', 'rag.retrieval.outcome': 'hit' })).toBe('knowledge');
+      expect(toTvdType('RAG', { 'rag.source': 'catalog', 'rag.retrieval.outcome': 'hit' })).toBe('retrieval');
+      expect(Object.keys(TVD_KIND)).toHaveLength(17);
     });
   });
 });
@@ -2270,4 +2274,15 @@ describe('Dify span 正文键（input.value / output.value）', () => {
     expect(retriever.io.in.text).toBe('积分兑换规则');
     expect(retriever.io.out.text).toBe('命中文档 3 篇');
   });
+});
+
+test('interval overrun identifies only the offending child and preserves raw flags', () => {
+  const input = baseTrace();
+  const root = input.spanTree[0];
+  root.clockSkewReason = root.children[0].clockSkewReason = 'CLOCK_SKEW_OUT_OF_ORDER';
+  root.durationMs = 401;
+  const tvd = buildTvdTrace(input);
+  expect(tvd.byId.get(root.spanId).parentOverflow).toBe(0);
+  expect(tvd.byId.get('n1').parentOverflow).toBe(39);
+  expect(tvd.byId.get('n1').clockSkewReason).toBe('CLOCK_SKEW_OUT_OF_ORDER');
 });

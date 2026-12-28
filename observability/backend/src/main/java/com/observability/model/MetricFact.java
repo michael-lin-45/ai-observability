@@ -103,6 +103,44 @@ public class MetricFact {
     @Column(name = "ingested_at", nullable = false)
     private Instant ingestedAt;
 
+    public MetricFact() {}
+
+    /** Detached query projection. Read-only aggregation needs no persistence-context snapshots. */
+    public MetricFact(
+            Long id, String fingerprint, String systemKey,
+            String sourceSeriesKey, String metricId, String canonicalName,
+            Instant windowStart, Instant windowEnd, String aggWindow,
+            Double value, Double sampleCount, Double sampleSum,
+            Double p50, Double p95, Double p99,
+            String bucketCountsJson, String explicitBoundsJson, MetricInstrument instrument,
+            MetricAggregationTemporality temporality, String tagsJson, String source,
+            MetricDataStatus status, Instant observedAt, Instant ingestedAt) {
+        this.id = id;
+        this.fingerprint = fingerprint;
+        this.systemKey = systemKey;
+        this.sourceSeriesKey = sourceSeriesKey;
+        this.metricId = metricId;
+        this.canonicalName = canonicalName;
+        this.windowStart = windowStart;
+        this.windowEnd = windowEnd;
+        this.aggWindow = aggWindow;
+        this.value = value;
+        this.sampleCount = sampleCount;
+        this.sampleSum = sampleSum;
+        this.p50 = p50;
+        this.p95 = p95;
+        this.p99 = p99;
+        this.bucketCountsJson = bucketCountsJson;
+        this.explicitBoundsJson = explicitBoundsJson;
+        this.instrument = instrument;
+        this.temporality = temporality;
+        this.tagsJson = tagsJson;
+        this.source = source;
+        this.status = status;
+        this.observedAt = observedAt;
+        this.ingestedAt = ingestedAt;
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getFingerprint() { return fingerprint; }

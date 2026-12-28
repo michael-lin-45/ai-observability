@@ -1,0 +1,132 @@
+{
+  "uiMatches": 33,
+  "active": [
+    {
+      "versionCode": "2026-12-12.1",
+      "rowCount": 99,
+      "status": null,
+      "version": null,
+      "state": "ACTIVE",
+      "metricCount": null
+    }
+  ],
+  "repositories": {
+    "mobile-ai-life-bank-webapp": [
+      "codex/card-observability",
+      "ad616d44a2578b37f93a8e0edb65aca321e789a8"
+    ],
+    "ai-observability": [
+      "codex/card-a",
+      "3917604bea6212ba8e3b50100a8364a35b43ebaf"
+    ],
+    "service-app-demo": [
+      "codex/card-a",
+      "3baacbac528f39af554d803de6713bce12af9505"
+    ],
+    "openJiuwen-mobile-bank-intent-core": [
+      "codex/card-points-routing",
+      "d573bc2d65ee330ca27203d7123babc4d88db8a5"
+    ],
+    "credit-card-internal-system-mock": [
+      "codex/card-points-fixture",
+      "9f6bdc10a3e76f5c1a0bab80c0aa356c1d20febb"
+    ],
+    "bank-life-domains": [
+      "codex/card-four-domains",
+      "5d7b9be6df8b5c5d363af6700432111e74d2c795"
+    ]
+  },
+  "processes": {
+    "backend": {
+      "pid": 9700,
+      "created": 1798342478.8410127,
+      "port": 29600,
+      "sha256": "86aad4df4017d85b35bca76de89f98d00d14ed9ebae7207ca46a32e2cefec98f"
+    },
+    "redis": {
+      "pid": 34996,
+      "created": 1798342477.6297376,
+      "port": 29601
+    },
+    "collector": {
+      "pid": 32764,
+      "created": 1798342548.0685601,
+      "port": 29608
+    },
+    "prometheus": {
+      "pid": 22300,
+      "created": 1798342557.3563082,
+      "port": 29610
+    },
+    "platform-ui": {
+      "pid": 28432,
+      "created": 1798342577.6384003,
+      "port": 29605
+    },
+    "observe": {
+      "pid": 26044,
+      "created": 1798342631.366678,
+      "port": 29614
+    },
+    "observe-ui": {
+      "pid": 19720,
+      "created": 1798342632.2037137,
+      "port": 29615
+    },
+    "mock": {
+      "pid": 35036,
+      "created": 1798342477.6444485,
+      "port": 29613,
+      "sha256": "19fa9c5b8430fe1ec825f8ef42e8d9d0e247539871d5e5df8a36fade66007c74"
+    },
+    "domain-mock": {
+      "pid": 27236,
+      "created": 1798343534.0335076,
+      "port": 29629,
+      "sha256": "19fa9c5b8430fe1ec825f8ef42e8d9d0e247539871d5e5df8a36fade66007c74"
+    },
+    "rights": {
+      "pid": 20864,
+      "created": 1798342497.2238386,
+      "port": 29612,
+      "sha256": "d7e87073299b4a023226e2adf505683cb8300a58bcf2c6eec13da46a8b1de937"
+    },
+    "intent": {
+      "pid": 25956,
+      "created": 1798342524.7486398,
+      "port": 29611,
+      "sha256": "8029cb1568c6fbbbeafffc717cd3e9483f7fa37fc60db7bf71fdc21cfb398492"
+    },
+    "local-deal": {
+      "pid": 35596,
+      "created": 1798342573.4939013,
+      "port": 29626,
+      "sha256": "aa12eb0017ec4d39ba41663de984eb75cc0a1f8de6203b38ea0d76c015de9190",
+      "remoteConfigMatched": true
+    },
+    "marketing-activities": {
+      "pid": 33208,
+      "created": 1798342603.7167752,
+      "port": 29627,
+      "sha256": "d1d327325acf4b4dc910f49dbcf1164b622953cb5f22d85d4768fc5fedd85256",
+      "remoteConfigMatched": true
+    },
+    "points-mall": {
+      "pid": 3876,
+      "created": 1798342618.3633833,
+      "port": 29628,
+      "sha256": "5a046010f5b8bce1ac614100b9f20cfcf1219fa80855a0b450e0614aeb403fab",
+      "remoteConfigMatched": true
+    }
+  },
+  "esCheck": {
+    "status": 200,
+    "hasProducts": true
+  },
+  "restored": [
+    12000,
+    13000
+  ],
+  "time": 1798344071.6783648,
+  "localFixtureListening": false
+}

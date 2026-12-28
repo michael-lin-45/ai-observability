@@ -6,7 +6,7 @@
  *
  * 设计约束（见 docs/design/observability/08-…开发设计）：
  * - kind 语义/标题推导/脱敏沿用 utils/observabilityView.js 老代码口径；
- * - span 起点取 waterfallSpans.startOffsetMs（spanId 关联），缺失时回退父 span 起点；
+ * - span 起点优先使用原始时间戳，旧接口取 waterfallSpans.startOffsetMs；
  * - E2E 首响 = 后端 e2eFirstMs（RUN-003）；缺失则 null，不回退 ttftMs
  * - IO 三层投影：脱敏（maskSensitiveText）→ 32768 截断（与 Agent 治理通道对齐）→ rawReserve 关闭（ioRawEnabled=false）。
  */
@@ -40,13 +40,19 @@ export function toTvdType(spanKind, attributes = {}, operationName = '') {
     return /embed/i.test(opName) ? 'embedding' : 'llm';
   }
   if (kind === 'RAG') return 'retrieval';
+  if (['', 'OTHER', 'INTERNAL'].includes(kind) && attributes['rag.source']
+      && (attributes['rag.retrieval.outcome'] || attributes['rag.knowledge.version'])) return 'knowledge';
   if (kind === 'MCP') return 'mcp';
   if (kind === 'TOOL') return 'tool';
   if (kind === 'SKILL') return 'skill';
   if (kind === 'GUARDRAIL') return 'guardrail';
-  if (kind === 'AGENT') return 'agent';
+  if (kind === 'AGENT' || (['', 'OTHER', 'INTERNAL'].includes(kind) && attributes['ai.orchestration.stage'])) return 'agent';
   if (kind === 'HTTP') return 'http';
   if (kind === 'DB') return 'db';
+  // Explicit infrastructure role takes precedence only for internal, untyped spans.
+  // Older producers emitted gateway.<phase> without a role.
+  if (kind === 'GATEWAY' || (['', 'INTERNAL', 'OTHER'].includes(kind) &&
+      (attributes['obs.component.role'] === 'gateway' || /^gateway\.(?:admit|db\.[\w.-]+|activity|forward|finish)$/.test(op)))) return 'gateway';
   if (/^agent\.router/i.test(operationName || '') || /^L\d+-[A-Za-z0-9_]+/.test(operationName || '')) return 'agent';
   if (/retrieve|search|vector/.test(op)) return 'retrieval';
   if (/guardrail|safety|moderat/.test(op)) return 'guardrail';
@@ -410,9 +416,9 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
     const resolvedParentId = parentId != null
       ? parentId
       : (node.parentSpanId && node.parentSpanId !== node.spanId ? node.parentSpanId : null);
-    const s = Object.prototype.hasOwnProperty.call(startMap, node.spanId)
-      ? startMap[node.spanId]
-      : (resolvedParentId ? null : 0); // 缺失起点：待父级回退（第二遍填充）；根缺省 0
+    const observed = node.startEpochMs != null && traceStartEpochMs != null && Number.isFinite(Number(node.startEpochMs));
+    const s = observed ? Number(node.startEpochMs) - traceStartEpochMs
+      : Object.prototype.hasOwnProperty.call(startMap, node.spanId) ? startMap[node.spanId] : null;
     const startOffset = s != null ? s : 0;
     // RUN-004 口径：llm.first_token_time 为首 token 绝对 epoch ms（ObsChatModel 写入），
     // 减去 span 起点即「模型首 token」时延；仅流式/存在该属性时有效
@@ -429,6 +435,8 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
     const span = {
       id: node.spanId,
       parentId: resolvedParentId,
+      timingKnown: s != null && node.durationMs != null,
+      recordedParent: node.parentSpanId || parentId,
       depth,
       type,
       name: (type === 'llm' && model) || presentation.title,
@@ -487,7 +495,7 @@ export function buildTvdTrace(trace, opts = {}) {
   const e2eFirstMs = trace.e2eFirstMs != null ? toNum(trace.e2eFirstMs) : null;
   const traceStartEpochMs = trace.traceStartEpochMs != null ? toNum(trace.traceStartEpochMs) : null;
 
-  // spanId → startOffsetMs（waterfallSpans 是后端唯一携带起点的列表）
+  // spanId → startOffsetMs（兼容旧版服务端）
   const startMap = {};
   for (const ws of trace.waterfallSpans || []) {
     if (ws && ws.spanId != null && ws.startOffsetMs != null) {
@@ -506,6 +514,31 @@ export function buildTvdTrace(trace, opts = {}) {
       sp.s = parent && parent.s != null ? parent.s : 0;
     }
   }
+  // Compute before display reparenting. Include recorded transport children hidden by the business view.
+  const recorded = new Map(flat.map(sp => [sp.id, sp]));
+  for (const node of trace.collectedSpans || []) {
+    if (node?.spanId && !recorded.has(node.spanId) && node.startEpochMs != null && traceStartEpochMs != null) {
+      recorded.set(node.spanId, { recordedParent: node.parentSpanId, s: node.startEpochMs - traceStartEpochMs,
+        d: node.durationMs, clockSkewReason: node.clockSkewReason, timingKnown: node.durationMs != null });
+    }
+  }
+  // Ingest flags both ends of an interval violation. Locate the offending edge
+  // before any presentation-only reparenting; preserve the raw timing gate.
+  for (const sp of flat) {
+    if (sp.clockSkewReason !== 'CLOCK_SKEW_OUT_OF_ORDER') continue;
+    const parent = recorded.get(sp.recordedParent);
+    if (!parent?.timingKnown || !sp.timingKnown) {
+      if (!sp.recordedParent || /^0+$/.test(sp.recordedParent)) sp.parentOverflow = 0;
+      continue;
+    }
+    sp.parentOverflow = Math.max(0, parent.s - sp.s, sp.s + sp.d - parent.s - parent.d);
+  }
+  const direct = new Map();
+  for (const item of recorded.values()) {
+    if (!direct.has(item.recordedParent)) direct.set(item.recordedParent, []);
+    direct.get(item.recordedParent).push(item);
+  }
+  for (const sp of flat) sp.coverage = childCoverage(sp, direct.get(sp.id) || []);
   wrapAgentLayers(flat, byId);
   flattenLayerSiblings(flat);
   for (const sp of flat) sp.children = [];
@@ -644,7 +677,7 @@ export function buildTvdTrace(trace, opts = {}) {
 
   tvd.workflowNodeSpans = collectWorkflowNodeSpans(tvd);
   if (difyWorkflow) decorateDifyWorkflow(tvd, trace);
-  const routingPath = !difyWorkflow && !workflow && runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
+  const routingPath = !difyWorkflow && !workflow && runCanvas === 'collected' ? selectRoutingPath(trace) : null;
   if (routingPath) {
     tvd.runCanvas = 'routing';
     tvd.routingPath = routingPath;
@@ -752,10 +785,31 @@ function decorateDifyWorkflow(tvd, trace) {
 }
 
 /** 含子级耗时（selfT，规格 §4.7 拆解）：自身 = 总 - 直接子级时长之和（下限 0）。 */
+/** Complement of the union of measured direct-child intervals, clipped to the parent. */
+export function childCoverage(parent, children) {
+  const valid = sp => sp && sp.timingKnown !== false && Number.isFinite(sp.s) && Number.isFinite(sp.d)
+    && sp.d >= 0 && !(sp.rawDurationMs < 0) && !sp.clockSkewReason;
+  if (!valid(parent) || !children.every(valid)) return null;
+  const ranges = children.map(c => [Math.max(0, c.s - parent.s), Math.min(parent.d, c.s + c.d - parent.s)])
+    .filter(([left, right]) => left < right).sort((a, b) => a[0] - b[0]);
+  let cursor = 0;
+  const gaps = [];
+  for (const [left, right] of ranges) {
+    if (left > cursor) gaps.push({ start: cursor, duration: left - cursor });
+    cursor = Math.max(cursor, right);
+  }
+  if (cursor < parent.d) gaps.push({ start: cursor, duration: parent.d - cursor });
+  return { gaps, childCount: children.length, selfMs: gaps.reduce((sum, g) => sum + g.duration, 0) };
+}
+
 export function selfDuration(span, childrenList) {
   if (!span) return 0;
-  const childSum = (childrenList || []).reduce((a, c) => a + (c ? c.d : 0), 0);
-  return Math.max(0, span.d - childSum);
+  if ('coverage' in span) return span.coverage?.selfMs ?? null;
+  const measured = childCoverage(span, childrenList || []);
+  if (measured) return measured.selfMs;
+  // Legacy callers passing durations only (no recorded start coordinates).
+  if (span.s != null) return null;
+  return Math.max(0, span.d - (childrenList || []).reduce((a, c) => a + (c?.d || 0), 0));
 }
 
 /** 时间条几何（规格 §4.3）：s/d 相对 Trace E2E；left ≥ -4%、width ≥ 0.2%。 */
@@ -822,9 +876,10 @@ export function parseTvdHash(hash) {
 
 /* ══════════ P1/P0-6：图定义层与 09-A 降级业务步骤链（0906 整合方案） ══════════ */
 
-export const BUSINESS_CHAIN_KINDS = ['graph', 'node', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail'];
+const AI_CALL_KINDS = ['llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail'];
+export const BUSINESS_CHAIN_KINDS = [...MAIN_PATH_KINDS, ...AI_CALL_KINDS];
 /** 降级链/拓扑图上被折叠为父节点徽章的系统 kind */
-export const FOLDED_KINDS = ['http', 'db'];
+export const FOLDED_KINDS = ['http', 'db', 'gateway'];
 
 function readStringAliases(source, keys) {
   const present = keys.filter((key) => Object.prototype.hasOwnProperty.call(source || {}, key) && source[key] != null);
@@ -961,8 +1016,8 @@ export function selectRunCanvas(trace, workflow = workflowProjection(trace)) {
   return 'collected';
 }
 
-/** Ordered, collected bank routing stages for a graphless CHAT request. */
-function selectChatRoutingPath(trace) {
+/** Ordered routing stages observed before a workflow, including early termination. */
+function selectRoutingPath(trace) {
   const spans = trace.collectedSpans;
   if (trace.graphDefinitionUnavailableReason || spans.some(isCollectedGraphRun)) return null;
   const byId = new Map(spans.map(span => [span?.spanId, span]));
@@ -971,25 +1026,86 @@ function selectChatRoutingPath(trace) {
   const roots = spans.filter(span => !span.parentSpanId);
   if (roots.length !== 1) return null;
   const [input] = roots;
-  if (collectedKind(input) !== 'http' || !/^(?:workflow\.input|(?:https?\s+)?(?:POST\s+)?\/api\/bank\/chat)$/i.test(input.operationName || '')) return null;
   const systems = new Set([trace.systemKey, ...spans.map(span => span.systemKey || span.attributes?.['system.key'])].filter(Boolean));
   if (systems.size > 1 || spans.some(span => String(span.spanKind || '').toUpperCase() === 'GRAPH_NODE')) return null;
 
+  // Explicit orchestration metadata also covers streamed requests behind a gateway.
+  // Only order non-overlapping siblings. Never turn concurrent calls into a pipeline.
+  if (collectedKind(input) === 'http' && input.attributes?.intent === 'CHAT'
+      && spans.some(s => s.attributes?.['ai.orchestration.stage'])) {
+    const business = spans.filter(s => !['http', 'gateway'].includes(collectedKind(s)));
+    const stages = business.filter(s => s.attributes?.['ai.orchestration.stage']
+      || (collectedKind(s) === 'llm' && s.attributes?.['ai.control.layer'] === 'CHAT'));
+    const ids = new Set(stages.map(s => s.spanId));
+    const llmCalls = business.filter(s => !ids.has(s.spanId) && ids.has(s.parentSpanId) && collectedKind(s) === 'llm');
+    const parentId = stages[0]?.parentSpanId;
+    let ancestor = byId.get(parentId);
+    const seen = new Set();
+    while (ancestor && ancestor !== input && !seen.has(ancestor) && ['http', 'gateway'].includes(collectedKind(ancestor))) {
+      seen.add(ancestor);
+      ancestor = byId.get(ancestor.parentSpanId);
+    }
+    stages.sort((a, b) => a.startEpochMs - b.startEpochMs);
+    if (ancestor === input && stages.length >= 2 && stages.length + llmCalls.length === business.length
+        && systems.size <= 1 && !spans.some(isErrSpan)
+        && stages.every((s, i) => s.parentSpanId === parentId && Number.isFinite(s.startEpochMs)
+          && (!i || s.startEpochMs >= stages[i-1].startEpochMs + stages[i-1].durationMs - 1))) {
+      return { input, stages, llmCalls, handoff: false };
+    }
+  }
+  if (collectedKind(input) !== 'http' || !/^(?:workflow\.input|(?:https?\s+)?(?:POST\s+)?\/api\/bank\/chat)$/i.test(input.operationName || '')) return null;
   const children = spans.filter(span => span.parentSpanId === input.spanId);
-  const childrenByName = new Map(children.map(span => [span.operationName, span]));
-  if (childrenByName.size !== children.length) return null;
+  // A second domain decision may follow a failed slot continuation. Preserve both span identities.
+  const fallback = children.find(s => s.attributes?.['routing.mode'] === 'slot_fill') && children.find(span => span.operationName === 'L0-DomainRouter'
+    && span.attributes?.['routing.mode'] === 'llm_fallback');
+  const primary = children.filter(span => span !== fallback);
+  const childrenByName = new Map(primary.map(span => [span.operationName, span]));
+  if (childrenByName.size !== primary.length) return null;
   const domain = childrenByName.get('L0-DomainRouter');
   const context = childrenByName.get('L1-ContextRouter');
   const subgraph = childrenByName.get('L1-SubGraphRouter');
   const chat = childrenByName.get('L1-ChatService');
-  if (!domain || (domain.attributes?.['routing.domain'] || domain.attributes?.intent) !== 'CHAT') return null;
+  const decision = (span, key) => span?.attributes?.[key] || span?.attributes?.intent;
+  if (!domain) return null;
+  const routeDomain = decision(fallback || domain, 'routing.domain');
+  const contextDecision = decision(context, 'routing.decision');
+  // These are siblings in OTLP. Only connect known stages with consistent
+  // decisions and timing. A failed decision still represents an executed stage.
+  const precheck = children.find(s => collectedKind(s) === 'skill'
+    && s.attributes?.['ai.orchestration.stage'] === 'PRECHECK');
+  const continuation = children.length === (precheck ? 3 : 2) && contextDecision === 'FOLLOW';
+  const stopped = children.length === 3 && contextDecision === 'SWITCH' && subgraph
+    && (decision(subgraph, 'routing.intent') === 'UNKNOWN' || isErrSpan(subgraph));
+  if (!fallback && routeDomain && (continuation || stopped)) {
+    const stages = continuation ? [domain, context, ...(precheck ? [precheck] : [])] : [domain, context, subgraph];
+    if (stages.every((s, i) => (s === precheck || collectedKind(s) === 'agent') && Number.isFinite(s.startEpochMs)
+        && (!i || s.startEpochMs >= stages[i-1].startEpochMs + stages[i-1].durationMs - 1))) {
+      const ids = new Set(stages.map(s => s.spanId));
+      const llmCalls = spans.filter(s => ids.has(s.parentSpanId) && collectedKind(s) === 'llm');
+      return { input, stages, llmCalls, handoff: false };
+    }
+  }
+  if (routeDomain !== 'CHAT') return null;
 
   const handoffHandler = chat?.attributes?.['routing.mode'] === 'keyword_handoff';
+  const unresolved = decision(subgraph, 'routing.intent') === 'UNKNOWN';
   let stages;
-  if (handoffHandler && children.length === 2) {
+  if (children.length === 1 && !fallback && spans.some(s => s.parentSpanId === domain.spanId
+      && collectedKind(s) === 'llm' && !isErrSpan(s)
+      && (s.attributes?.['ai.io.response'] || Number(s.attributes?.['ai.token.output']) > 0))) {
+    stages = [domain];
+  } else if (fallback) {
+    stages = [domain, context, subgraph, fallback];
+    if (children.length !== 4 || domain.attributes?.['routing.mode'] !== 'slot_fill'
+        || decision(context, 'routing.decision') !== 'SWITCH' || !unresolved
+        || !stages.every((stage, i) => Number.isFinite(stage.startEpochMs)
+          && (!i || stage.startEpochMs >= stages[i - 1].startEpochMs))
+        || fallback.startEpochMs < subgraph.startEpochMs + subgraph.durationMs - 1) return null;
+  } else if (handoffHandler && children.length === 2) {
     stages = [domain, chat];
-  } else if (children.length === (handoffHandler ? 4 : 3) && context?.attributes?.['routing.decision'] === 'SWITCH'
-      && subgraph && (handoffHandler || input.attributes?.intent === 'CHAT')) {
+  } else if (children.length === (handoffHandler ? 4 : 3) && decision(context, 'routing.decision') === 'SWITCH'
+      && subgraph && (handoffHandler || input.attributes?.intent === 'CHAT'
+        || (unresolved && input.attributes?.intent === 'UNSUPPORTED'))) {
     stages = handoffHandler ? [domain, context, subgraph, chat] : [domain, context, subgraph];
   } else {
     return null;
@@ -1008,15 +1124,10 @@ function hasCollectedParentReference(parent) {
 
 function collectedKind(span) {
   const kind = String(span?.spanKind || span?.attributes?.['ai.span.kind'] || '').toUpperCase();
-  if (kind === 'EMBEDDING') return 'embedding';
-  if (kind === 'RERANK') return 'rerank';
-  if (kind === 'RECOMMENDATION') return 'recommendation';
-  if (kind.includes('LLM') || kind === 'GEN_AI' || kind === 'SPRING_AI_CALL') return 'llm';
-  if (kind === 'SERVER' || kind === 'CLIENT' || kind === 'HTTP'
-      || /^workflow\.input$/i.test(span?.operationName || '')) return 'http';
-  if (kind === 'TOOL') return 'tool';
-  if (kind === 'AGENT') return 'agent';
-  return 'node';
+  if (kind === 'SERVER' || kind === 'CLIENT') return 'http';
+  const type = toTvdType(kind, span?.attributes || {}, span?.operationName);
+  if (type !== 'other') return type;
+  return kind.includes('LLM') ? 'llm' : 'node';
 }
 
 export function layoutCollectedForest(spans, tvd) {
@@ -1086,6 +1197,7 @@ export function collectedSpanRecord(raw, tvd) {
   return {
     id: raw.spanId,
     parentId: raw.parentSpanId || null,
+    err: isErrSpan(raw),
     orphanReason: raw.orphanReason || null,
     name: tvd?.difySpanNames?.get(raw.spanId) || model || raw.operationName || raw.spanId,
     type,
@@ -1195,10 +1307,26 @@ export function buildMainPathChain(tvd) {
   return buildBusinessChain(tvd);
 }
 
-/** 节点正下方竖向附属的 LLM / embedding，不进水平主链。 */
+/** 节点附属的 AI 调用，不进水平主链。 */
 export function llmSatellitesOf(span) {
   if (!span || !Array.isArray(span.children)) return [];
-  return span.children.filter((c) => c.type === 'llm' || c.type === 'embedding');
+  return span.children.filter((c) => AI_CALL_KINDS.includes(c.type));
+}
+
+// 仅补充当前画布未挂接的真实调用。子图在逐层下钻时自行展示，不把父子关系推断成业务转移。
+export function unplacedAiCalls(tvd, items) {
+  const shown = new Set();
+  for (const item of items) {
+    if (item.span) shown.add(item.span.id);
+    for (const call of item.llmBranches || []) shown.add(call.id);
+  }
+  return (tvd.spans || []).filter((span) => {
+    if (!AI_CALL_KINDS.includes(span.type) || !span.id || span.id.startsWith('virt:') || shown.has(span.id)) return false;
+    const owner = nearestGraphRun(span, tvd);
+    if (owner && isNestedGraphRun(owner, tvd)) return false;
+    shown.add(span.id);
+    return true;
+  });
 }
 
 export const TREE_ROW_PX = 38;
@@ -1213,12 +1341,20 @@ export function shouldCompactTree(rowCount, viewportHeight, headerPx = TREE_HEAD
 
 export function ioEmptyReason(span, tone = 'in') {
   const side = tone === 'in' ? '输入' : '输出';
+  const status = span?.attributes?.[tone === 'in' ? 'ai.io.input.status' : 'ai.io.output.status'];
+  const messages = { disabled: '采集已关闭', redacted: '内容已脱敏隐藏', not_applicable: '此节点无适用的 IO',
+    empty: '采集内容为空', no_change: '状态摘要无变化', not_collected: '未采集到内容' };
+  if (Object.hasOwn(messages, status)) return messages[status];
+  if (['recommendation', 'embedding', 'rerank'].includes(span?.type))
+    return tone === 'in' ? '未采集辅助模型输入摘要' : '未采集辅助模型输出摘要';
+  if (span?.type === 'skill') return tone === 'in' ? '本次未采集 Skill 输入' : '本次未采集 Skill 输出';
+  if (span?.type === 'http') return tone === 'in' ? '未采集 HTTP 请求体' : '未采集 HTTP 响应体';
   const errType = span && span.attributes ? span.attributes['error.type'] : null;
   if (span && span.type === 'llm' && tone === 'out' && errType === 'empty_response') {
     return '模型没有返回文本（error.type=empty_response）。ReAct 调工具的那一轮正文常为空；若结构树随后有 L2 子图，说明工具已执行，不是采集漏了。';
   }
   if (span && span.type === 'node') {
-    return `该图节点未采集到状态${side}（旧 trace 无 graph.node.input/output）`;
+    return `该图节点未采集到状态${side}（无对应的 graph.node.input/output）`;
   }
   if (span && span.type === 'agent' && /^L2-/.test(String(span.name || ''))) {
     return `L2 层信封，${side}在子图节点或 LLM 上`;
@@ -1438,7 +1574,7 @@ export function isChatHttpHat(span) {
 export function isTraceOverviewSpan(span, tvd) {
   if (!span || !tvd) return false;
   if (span.id === tvd.rootId) return true;
-  if (isChatHttpHat(span)) return true;
+  if (span.type === 'http') return !span.recordedParent && tvd.order?.[0] === span.id;
   if (Array.isArray(tvd.order) && tvd.order[0] === span.id) return true;
   if (span.type === 'graph') {
     const first = (tvd.spans || []).find((s) => s.type === 'graph');
@@ -1472,6 +1608,7 @@ export function wallClockWindow(tvd, span) {
   const origin = tvd && tvd.traceStartEpochMs != null ? Number(tvd.traceStartEpochMs) : NaN;
   if (!Number.isFinite(origin)) return null;
   const overview = isTraceOverviewSpan(span, tvd);
+  if (!overview && span?.timingKnown === false) return null;
   const negative = span && Number.isFinite(span.rawDurationMs) && span.rawDurationMs < 0;
   const startMs = overview && !negative ? origin : origin + ((span && span.s) || 0);
   const durationMs = negative ? span.rawDurationMs : overview
@@ -1539,8 +1676,35 @@ export function resolveGraphSystemKey(graphSpan, tvd) {
 }
 
 /** 定义拓扑左侧前置的层入口，按时间序。09-A 链不要调用。 */
+// Anchor the chain to the dispatch that actually owns the selected workflow.
+// Never use names, timestamps or a sibling LLM to infer a decision.
+export function orchestrationEntries(tvd) {
+  if (tvd?.canvasParentGraphRunId || !tvd?.byId) return [];
+  const roots = topLevelGraphRuns(tvd);
+  if (roots.length !== 1) return [];
+  const stage = span => span?.attributes?.['ai.orchestration.stage'];
+  const dispatch = spanAncestors(roots[0], tvd.byId).find(s => stage(s) === 'dispatch');
+  if (!dispatch || dispatch.type !== 'agent') return [];
+  const seen = new Set();
+  const chain = [];
+  let current = dispatch;
+  while (current) {
+    if (seen.has(current.id) || current.type !== 'agent' || !stage(current)
+        || current.parentId !== dispatch.parentId || !tvd.spans.includes(current)) return [];
+    seen.add(current.id);
+    chain.push(current);
+    const prev = current.attributes['ai.orchestration.previous_span_id'];
+    if (!prev) break;
+    current = tvd.byId.get(prev);
+    if (!current || stage(current) === 'dispatch') return [];
+  }
+  return chain.reverse();
+}
+
 export function collectLayerEntries(tvd) {
   if (!tvd || !Array.isArray(tvd.spans)) return [];
+  const chain = orchestrationEntries(tvd);
+  if (chain.length) return chain;
   return tvd.spans
     .filter(isLayerEntrySpan)
     .sort(compareObservedSpanOrder);
@@ -1672,6 +1836,20 @@ function parseValidatedGraphDefinition(raw, runSpan, tvd, graphId, graphRunId) {
   }
   if (!definitionObject || typeof definitionObject !== 'object' || Array.isArray(definitionObject)) return null;
   const parsed = parseGraphDefinition(typeof raw === 'string' ? raw : JSON.stringify(raw));
+  // Older anonymous StateGraph snapshots have an explicit null ID. Only bind a
+  // snapshot carried by this very run, never a fetched or cross-run definition.
+  if (parsed && graphId && graphRunId && definitionObject.graphId === null
+      && !Object.hasOwn(definitionObject, 'graph_id') && runSpan.attributes?.['graph.definition'] === raw
+      && runSpan.attributes['graph.id'] === graphId && runSpan.attributes['graph.run.id'] === graphRunId
+      && !matchedBusinessRunForSpan(runSpan, tvd, graphId, graphRunId)?.definitionRef?.contentHash) {
+    const visits = graphNodesOfRun(runSpan);
+    const ids = new Set(parsed.nodes.map(n => n.id));
+    if (visits.length && visits.every(node => ids.has(node.nodeId)
+        && node.graphId === graphId && node.graphRunId === graphRunId
+        && (!node.systemKey || !runSpan.systemKey || node.systemKey === runSpan.systemKey))) {
+      parsed.graphId = graphId;
+    }
+  }
   if (!parsed || !graphId || parsed.graphId !== graphId) return null;
   const ownerSystem = resolveGraphSystemKey(runSpan, tvd);
   if (definitionObject.system != null
@@ -2298,9 +2476,30 @@ export const GRAPH_STUB_PAD_X = 10;
 export const GRAPH_STUB_PAD_Y = 8;
 export const GRAPH_STUB_LABEL_H = 14;
 
+function skillCalls(skill, seen = new Set()) {
+  if (!skill.id || seen.has(skill.id)) return [];
+  seen.add(skill.id);
+  const nodes = [skill];
+  for (const child of skill.children || []) {
+    if (!child.id || child.parentId !== skill.id || !AI_CALL_KINDS.includes(child.type) || seen.has(child.id)) continue;
+    if (child.type === 'skill') nodes.push(...skillCalls(child, seen));
+    else { seen.add(child.id); nodes.push(child); }
+  }
+  return nodes;
+}
+
 export function atomicSatellitesOf(span) {
-  return (span?.children || []).filter((c) =>
-    !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type));
+  return (span?.children || []).flatMap(c => {
+    if (FOLDED_KINDS.includes(c.type) || MAIN_PATH_KINDS.includes(c.type)) return [];
+    // Project a transparent internal wrapper only when its direct children are
+    // verified AI calls. Keep the original trace tree and graph boundaries intact.
+    if (['other', 'knowledge'].includes(c.type) && c.id && c.parentId === span.id && c.children?.length &&
+        c.children.every(child => child.parentId === c.id && AI_CALL_KINDS.includes(child.type))) {
+      return c.children.flatMap(child => child.type === 'skill' ? skillCalls(child) : [child]);
+    }
+    if (c.type === 'skill' && c.parentId === span.id) return skillCalls(c);
+    return [c];
+  });
 }
 
 /**
@@ -2311,13 +2510,20 @@ export function partitionSerialStub(sats) {
   const list = Array.isArray(sats) ? sats : [];
   const sorted = [...list].sort((a, b) => (a.s || 0) - (b.s || 0)
     || String(a.id || '').localeCompare(String(b.id || '')));
-  const hasRag = sorted.some((s) => s.type === 'retrieval' || s.type === 'embedding');
+  const skills = new Set(list.filter(s => s.type === 'skill' && s.id).map(s => s.id));
+  const hasRag = sorted.some(s => !skills.has(s.parentId) && (s.type === 'retrieval' || s.type === 'embedding'));
   if (!hasRag) return { serial: [], rest: list };
   const serial = [];
   const rest = [];
   for (const s of sorted) {
-    if (s.type === 'retrieval' || s.type === 'embedding' || s.type === 'llm') serial.push(s);
+    if (!skills.has(s.parentId) && (s.type === 'retrieval' || s.type === 'embedding' || s.type === 'llm')) serial.push(s);
     else rest.push(s);
+  }
+  // Keep the tree traversal order for Skill groups. Sorting by start/id
+  // alone can put a same-millisecond child above its parent.
+  if (rest.some(s => skills.has(s.parentId))) {
+    const grouped = new Set(rest);
+    return { serial, rest: list.filter(s => grouped.has(s)) };
   }
   return { serial, rest };
 }
@@ -2540,7 +2746,7 @@ function sideBlocked(item, side, items = [], edges = []) {
  * 3. 侧挂选边：嵌套子图在右 → 左；右边已被主路径/END 占用或会撞节点 → 左；否则右。
  */
 export function pickSatelliteAttach(item, items = [], edges = []) {
-  if (item.wrappedStep) return { mode: 'below', side: 'bottom' };
+  if (item.wrappedStep || item.wrappedRoute) return { mode: 'below', side: 'bottom' };
   if ((item?.nested || []).length) {
     if (!sideBlocked(item, 'left', items, edges)) return { mode: 'side', side: 'left' };
     if (!belowBlocked(item, items, edges)) return { mode: 'below', side: 'bottom' };
@@ -3509,3 +3715,6 @@ function appendUnexecutedCompletePath(tvd, columnNodes, x, y) {
   }
   return extras;
 }
+
+// Presentation only. Keep raw coverage for timing diagnostics.
+export const SHOW_COVERAGE_OVERLAY = false;

@@ -1,0 +1,272 @@
+{
+  "system": "credit-card-jiuwen-java",
+  "session": "conv-f74e0879-4cd4-4bc6-9a0e-b408e8eeed64",
+  "window": {
+    "from": "2026-12-27T04:27:36.267Z",
+    "to": "2026-12-27T04:28:38.024Z"
+  },
+  "turns": [
+    {
+      "trace": "aa592cd59848ca1b2a47b0582befcd2f",
+      "intent": "CARD_RIGHTS_QUERY",
+      "sessionTokens": 3349,
+      "technical": "OK",
+      "state": "COMPLETED",
+      "split": {
+        "business": 3349,
+        "control": 0,
+        "total": 3349,
+        "control_calls": 0
+      },
+      "models": [
+        {
+          "span": "ea1e9cc95fa33bd9",
+          "input": 1429,
+          "output": 16
+        },
+        {
+          "span": "a1135d33aef92501",
+          "input": 1889,
+          "output": 15
+        }
+      ],
+      "spans": 39,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "c2e712c06fdf8b3d270f62d96ede5ccd",
+      "intent": "LOCAL_DEAL",
+      "sessionTokens": 12231,
+      "technical": "OK",
+      "state": "COMPLETED",
+      "split": {
+        "business": 12231,
+        "control": 0,
+        "total": 12231,
+        "control_calls": 0
+      },
+      "models": [
+        {
+          "span": "2fd5e71334a2ba9f",
+          "input": 4081,
+          "output": 122
+        },
+        {
+          "span": "30460e3bbca369bf",
+          "input": 3021,
+          "output": 12
+        },
+        {
+          "span": "3209f71b9412ad45",
+          "input": 4972,
+          "output": 23
+        }
+      ],
+      "spans": 190,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "95d2bf1af834b678cfc3250941344497",
+      "intent": "MARKETING_RECOMMEND",
+      "sessionTokens": 12180,
+      "technical": "OK",
+      "state": "COMPLETED",
+      "split": {
+        "business": 9881,
+        "control": 2299,
+        "total": 12180,
+        "control_calls": 1
+      },
+      "models": [
+        {
+          "span": "59c38683e3893df4",
+          "input": 2179,
+          "output": 120
+        },
+        {
+          "span": "6d08b63050477e2d",
+          "input": 5760,
+          "output": 15
+        },
+        {
+          "span": "b837527b1e4aa32a",
+          "input": 3553,
+          "output": 63
+        },
+        {
+          "span": "d5dd969d59c6e270",
+          "input": 474,
+          "output": 16
+        }
+      ],
+      "spans": 35,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "5746bf65fbadb1fb2309ed2300dc12e4",
+      "intent": "POINTS_MALL_BROWSE",
+      "sessionTokens": 633,
+      "technical": "OK",
+      "state": "COMPLETED",
+      "split": {
+        "business": 633,
+        "control": 0,
+        "total": 633,
+        "control_calls": 0
+      },
+      "models": [
+        {
+          "span": "4ee69c41650119fb",
+          "input": 614,
+          "output": 19
+        }
+      ],
+      "spans": 46,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "d6f282f2c67706bd72ea4cff29c82d8b",
+      "intent": "POINTS_MALL_EXTRACT",
+      "sessionTokens": 11072,
+      "technical": "OK",
+      "state": "COMPLETED",
+      "split": {
+        "business": 8725,
+        "control": 2347,
+        "total": 11072,
+        "control_calls": 1
+      },
+      "models": [
+        {
+          "span": "35bdd63eb4800f2b",
+          "input": 2178,
+          "output": 169
+        },
+        {
+          "span": "fa3f9fff0d8d89a9",
+          "input": 4886,
+          "output": 45
+        },
+        {
+          "span": "5588c4456526c32b",
+          "input": 2108,
+          "output": 15
+        },
+        {
+          "span": "0c86440b575f46d0",
+          "input": 1656,
+          "output": 15
+        }
+      ],
+      "spans": 40,
+      "missingParentCount": 0
+    },
+    {
+      "trace": "87684455ede56480322460fc3bde8f0b",
+      "intent": "POINTS_MALL_BALANCE",
+      "sessionTokens": 0,
+      "technical": "OK",
+      "state": "COMPLETED",
+      "split": {
+        "business": 0,
+        "control": 0,
+        "total": 0,
+        "control_calls": 0
+      },
+      "models": [],
+      "spans": 38,
+      "missingParentCount": 0
+    }
+  ],
+  "sessionTokens": 39465,
+  "generation": {
+    "logicalCalls": 14,
+    "inputTokens": 38800,
+    "outputTokens": 665,
+    "totalTokens": 39465,
+    "totalTokensStatus": "COMPLETE"
+  },
+  "aux": {
+    "RECOMMENDATION": 155
+  },
+  "agent": {
+    "kpis": {
+      "totalCalls": 14,
+      "avgLatency": 1936.5,
+      "errorRate": 0.0,
+      "totalTokens": 39465,
+      "inputTokens": 38800,
+      "outputTokens": 665
+    },
+    "rows": [
+      {
+        "agent": "credit-card-jiuwen-java/points_mall_extract",
+        "calls": 3,
+        "inputTokens": 8650,
+        "outputTokens": 75,
+        "totalTokens": 8725,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "credit-card-jiuwen-java/card-gateway",
+        "calls": 2,
+        "inputTokens": 4357,
+        "outputTokens": 289,
+        "totalTokens": 4646,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "credit-card-jiuwen-java/points_mall_browse",
+        "calls": 1,
+        "inputTokens": 614,
+        "outputTokens": 19,
+        "totalTokens": 633,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "credit-card-jiuwen-java/marketing_recommend",
+        "calls": 3,
+        "inputTokens": 9787,
+        "outputTokens": 94,
+        "totalTokens": 9881,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "credit-card-jiuwen-java/local_deal",
+        "calls": 3,
+        "inputTokens": 12074,
+        "outputTokens": 157,
+        "totalTokens": 12231,
+        "tokenSource": "COLLECTED_CALLS"
+      },
+      {
+        "agent": "credit-card-jiuwen-java/card_rights_query",
+        "calls": 2,
+        "inputTokens": 3318,
+        "outputTokens": 31,
+        "totalTokens": 3349,
+        "tokenSource": "COLLECTED_CALLS"
+      }
+    ]
+  },
+  "llm": {
+    "kpis": {
+      "totalCalls": 14,
+      "avgLatency": 1936.5,
+      "errorRate": 0.0,
+      "totalTokens": 39465,
+      "inputTokens": 38800,
+      "outputTokens": 665
+    },
+    "rows": [
+      {
+        "agent": "credit-card-jiuwen-java/sensenova-6.8-flash-lite",
+        "calls": 14,
+        "inputTokens": 38800,
+        "outputTokens": 665,
+        "totalTokens": 39465,
+        "tokenSource": "COLLECTED_CALLS"
+      }
+    ]
+  }
+}

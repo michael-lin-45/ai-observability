@@ -1,0 +1,553 @@
+{
+  "applied": [
+    "credit-card-jiuwen-java"
+  ],
+  "window": {
+    "range": "24h",
+    "step": "5m",
+    "mode": "realtime",
+    "from": "2026-12-26T03:55:00Z",
+    "to": "2026-12-27T03:55:00Z",
+    "supportedRanges": [
+      "30m",
+      "1h",
+      "6h",
+      "24h",
+      "7d",
+      "30d",
+      "90d"
+    ],
+    "stepByRange": {
+      "30m": "5m",
+      "1h": "5m",
+      "6h": "5m",
+      "24h": "5m",
+      "7d": "1h",
+      "30d": "1d",
+      "90d": "1d"
+    },
+    "stepNote": "step 是受治理点的聚合步长；展示范围为 range，两者不要混用。"
+  },
+  "generated": "2026-12-27T03:55:21.102182Z",
+  "groups": {
+    "GENERATION": {
+      "kind": "GENERATION",
+      "logicalCalls": 211,
+      "physicalAttempts": 211,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 211,
+      "latencyP50Ms": 1613,
+      "latencyP95Ms": 4978,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 211,
+        "totalCalls": 211,
+        "ratio": 1.0,
+        "label": "211/211",
+        "measuredCount": 211,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 554138,
+      "outputTokens": 9688,
+      "totalTokens": 563826,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "EMBEDDING": {
+      "kind": "EMBEDDING",
+      "logicalCalls": 16,
+      "physicalAttempts": 16,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 16,
+      "latencyP50Ms": 9,
+      "latencyP95Ms": 532,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 16,
+        "totalCalls": 16,
+        "ratio": 1.0,
+        "label": "16/16",
+        "measuredCount": 4,
+        "partialCount": 12,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 227,
+      "outputTokens": 0,
+      "totalTokens": 227,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    },
+    "RERANK": {
+      "kind": "RERANK",
+      "logicalCalls": 0,
+      "physicalAttempts": 0,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": null,
+      "latencySamples": 0,
+      "latencyP50Ms": null,
+      "latencyP95Ms": null,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 0,
+        "totalCalls": 0,
+        "ratio": null,
+        "label": "0/0",
+        "measuredCount": 0,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": null,
+      "outputTokens": null,
+      "totalTokens": null,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "UNREPORTED",
+      "unit": null
+    },
+    "RECOMMENDATION": {
+      "kind": "RECOMMENDATION",
+      "logicalCalls": 9,
+      "physicalAttempts": 9,
+      "retryCount": 0,
+      "failedCalls": 0,
+      "degradedEmptyCount": 0,
+      "terminalDefinition": "TECHNICAL_ERROR_OR_SPAN_ERROR",
+      "failureRate": 0.0,
+      "latencySamples": 9,
+      "latencyP50Ms": 536,
+      "latencyP95Ms": 649,
+      "percentileMethod": "NEAREST_RANK_RAW_SAMPLES",
+      "usageCoverage": {
+        "reportedCount": 9,
+        "totalCalls": 9,
+        "ratio": 1.0,
+        "label": "9/9",
+        "measuredCount": 9,
+        "partialCount": 0,
+        "unreportedCount": 0,
+        "invalidCount": 0
+      },
+      "inputTokens": 539,
+      "outputTokens": 636,
+      "totalTokens": 1175,
+      "partialReportedTotalTokens": null,
+      "totalTokensStatus": "COMPLETE",
+      "unit": "tokens"
+    }
+  },
+  "truncated": false,
+  "coverage": [
+    [
+      "AGT-001",
+      "FRESH"
+    ],
+    [
+      "AGT-002",
+      "FRESH"
+    ],
+    [
+      "AGT-004",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "AGT-016",
+      "NO_DATA"
+    ],
+    [
+      "AGT-017",
+      "NO_DATA"
+    ],
+    [
+      "AGT-018",
+      "NO_DATA"
+    ],
+    [
+      "AGT-019",
+      "NO_DATA"
+    ],
+    [
+      "AGT-020",
+      "NO_DATA"
+    ],
+    [
+      "BUS-001",
+      "NO_DATA"
+    ],
+    [
+      "BUS-002",
+      "FRESH"
+    ],
+    [
+      "BUS-003",
+      "FRESH"
+    ],
+    [
+      "BUS-007",
+      "FRESH"
+    ],
+    [
+      "BUS-008",
+      "FRESH"
+    ],
+    [
+      "BUS-009",
+      "FRESH"
+    ],
+    [
+      "BUS-012",
+      "NO_DATA"
+    ],
+    [
+      "BUS-015",
+      "NO_DATA"
+    ],
+    [
+      "BUS-017",
+      "FRESH"
+    ],
+    [
+      "BUS-018",
+      "FRESH"
+    ],
+    [
+      "BUS-019",
+      "FRESH"
+    ],
+    [
+      "BUS-020",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "BUS-021",
+      "FRESH"
+    ],
+    [
+      "GOV-001",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-002",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-003",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-004",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-005",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-006",
+      "WAITING_SOURCE"
+    ],
+    [
+      "GOV-007",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-008",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-009",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-010",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-011",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-012",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-013",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-014",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-015",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "GOV-016",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-003",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-004",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-007",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-008",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-010",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-011",
+      "FRESH"
+    ],
+    [
+      "QLT-013",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-014",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-016",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-018",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-019",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-020",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-021",
+      "FRESH"
+    ],
+    [
+      "QLT-022",
+      "FRESH"
+    ],
+    [
+      "QLT-023",
+      "FRESH"
+    ],
+    [
+      "QLT-024",
+      "NO_DATA"
+    ],
+    [
+      "QLT-025",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-026",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-027",
+      "FRESH"
+    ],
+    [
+      "QLT-028",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "QLT-031",
+      "FRESH"
+    ],
+    [
+      "REL-001",
+      "FRESH"
+    ],
+    [
+      "REL-003",
+      "FRESH"
+    ],
+    [
+      "REL-005",
+      "STALE"
+    ],
+    [
+      "REL-006",
+      "FRESH"
+    ],
+    [
+      "REL-007",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "REL-010",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "REL-011",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "REL-015",
+      "FRESH"
+    ],
+    [
+      "REL-016",
+      "FRESH"
+    ],
+    [
+      "REL-018",
+      "FRESH"
+    ],
+    [
+      "RUN-001",
+      "FRESH"
+    ],
+    [
+      "RUN-002",
+      "FRESH"
+    ],
+    [
+      "RUN-003",
+      "FRESH"
+    ],
+    [
+      "RUN-004",
+      "FRESH"
+    ],
+    [
+      "RUN-005",
+      "FRESH"
+    ],
+    [
+      "RUN-006",
+      "FRESH"
+    ],
+    [
+      "RUN-007",
+      "NO_DATA"
+    ],
+    [
+      "RUN-008",
+      "NO_DATA"
+    ],
+    [
+      "RUN-011",
+      "FRESH"
+    ],
+    [
+      "RUN-012",
+      "FRESH"
+    ],
+    [
+      "RUN-014",
+      "FRESH"
+    ],
+    [
+      "RUN-015",
+      "WAITING_SOURCE"
+    ],
+    [
+      "RUN-016",
+      "FRESH"
+    ],
+    [
+      "RUN-017",
+      "FRESH"
+    ],
+    [
+      "RUN-021",
+      "WAITING_SOURCE"
+    ],
+    [
+      "RUN-024",
+      "FRESH"
+    ],
+    [
+      "RUN-025",
+      "FRESH"
+    ],
+    [
+      "RUN-026",
+      "WAITING_SOURCE"
+    ],
+    [
+      "USG-001",
+      "FRESH"
+    ],
+    [
+      "USG-002",
+      "FRESH"
+    ],
+    [
+      "USG-003",
+      "FRESH"
+    ],
+    [
+      "USG-006",
+      "FRESH"
+    ],
+    [
+      "USG-007",
+      "WAITING_EXTERNAL"
+    ],
+    [
+      "USG-008",
+      "FRESH"
+    ],
+    [
+      "USG-009",
+      "WAITING_SOURCE"
+    ],
+    [
+      "USG-010",
+      "WAITING_SOURCE"
+    ],
+    [
+      "USG-011",
+      "FRESH"
+    ],
+    [
+      "USG-014",
+      "FRESH"
+    ],
+    [
+      "USG-015",
+      "FRESH"
+    ],
+    [
+      "USG-016",
+      "FRESH"
+    ],
+    [
+      "USG-017",
+      "FRESH"
+    ]
+  ]
+}

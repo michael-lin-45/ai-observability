@@ -2,7 +2,7 @@
 MAX_TOKENS = 2_147_483_647
 
 
-def reconcile(domain, usage, control, expected, finished):
+def reconcile(domain, usage, control, expected, finished, *, failed_domains=()):
     if not finished:
         return {}
     if not expected and not control:
@@ -21,6 +21,11 @@ def reconcile(domain, usage, control, expected, finished):
     routed = c['input'] + c['output']
     if not c['calls'] and routed:
         return {}
+    # An error can precede STEP_RESULT/COMPLETE. Only a negotiated, unambiguous
+    # dispatch may supply the missing domain for accounting, never for routing.
+    if (domain is None and expected and c['dispatches'] == 1 and len(usage) == 1
+            and isinstance(usage[0][0], str) and usage[0][0] in failed_domains):
+        domain = usage[0][0]
     if c['dispatches'] == 1 and domain and len(usage) == 1 and usage[0][0] == domain:
         business = usage[0][1]
     elif not c['dispatches'] and not domain and not usage and c['calls']:

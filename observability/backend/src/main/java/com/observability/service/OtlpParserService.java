@@ -1128,7 +1128,7 @@ public class OtlpParserService {
                         entity.setLevel(record.getNormalizedLevel());
                         entity.setServiceName(resourceLog.getServiceName());
                         entity.setSystemKey(systemKey);
-                        String message = record.getMessage() == null ? "" : maskingPolicy.maskText(record.getMessage());
+                        String message = record.getMessage() == null ? "" : maskingPolicy.maskContent(record.getMessage(), false);
                         entity.setMessage(message);
                         entity.setTimestamp(Instant.ofEpochMilli(eventNanos / 1_000_000L));
                         var attributes = inputExecution == null ? record.getAttributes()
@@ -1580,6 +1580,9 @@ public class OtlpParserService {
                 rejectionLedger.record(systemKey, key, "RESERVED_PROCESS_ATTRIBUTE", null);
                 continue;
             }
+            if (IngestMaskingPolicy.isCredentialKey(key) || !key.equals(maskingPolicy.maskContent(key, false))) {
+                continue;
+            }
             if (key.startsWith("openjiuwen.")) {
                 GovernedKeyGroups.Action action = groups == null
                         ? GovernedKeyGroups.Action.UNCLASSIFIED
@@ -1614,6 +1617,20 @@ public class OtlpParserService {
                                        SpanEntity governedTarget) {
         Map<String, Object> map = new LinkedHashMap<>();
         String spanGraphId = spanGraphIdOf(attrs);
+        Map<String, String> auxiliary = new HashMap<>();
+        boolean duplicateAuxiliaryKey = false;
+        boolean auxiliarySpan = false;
+        if (attrs != null && governedTarget != null) {
+            for (var attribute : attrs) {
+                String key = attribute.getKey();
+                if (attribute.getValue() == null || !AuxModelIoSummary.DECLARATION_KEYS.contains(key)) continue;
+                String value = attribute.getValue().getStringValue();
+                if (value == null) continue;
+                if (AuxModelSummaryService.isAuxModelSpan(Map.of(key, value))) auxiliarySpan = true;
+                if (auxiliary.putIfAbsent(key, value) != null) duplicateAuxiliaryKey = true;
+            }
+        }
+        if (duplicateAuxiliaryKey) auxiliary.remove(AuxModelIoSummary.SCHEMA_KEY);
         boolean unsafeGraphIdentity = attrs != null && attrs.stream()
                 .filter(attribute -> attribute != null && attribute.getKey() != null
                         && attribute.getValue() != null)
@@ -1629,7 +1646,8 @@ public class OtlpParserService {
                 v = maskingPolicy.maskValue(a.getKey(), v);
                 if ("display.name".equals(a.getKey())) v = maskingPolicy.boundedText(v, 256);
                 if (governedTarget != null && isGovernedIoKey(a.getKey())) {
-                    assignGovernedColumn(governedTarget, a.getKey(), v);
+                    if (auxiliarySpan) v = AuxModelIoSummary.validate(auxiliary, a.getKey(), v);
+                    if (v != null) assignGovernedColumn(governedTarget, a.getKey(), v);
                     continue;
                 }
                 String stored = storedSpanAttribute(a.getKey(), v,
@@ -1640,7 +1658,7 @@ public class OtlpParserService {
                 }
                 var composite = a.getValue() == null ? null : a.getValue().getStructuredValue();
                 if (composite != null && !a.getKey().startsWith("graph."))
-                    map.put(a.getKey(), maskStructuredValue(composite));
+                    map.put(a.getKey(), maskingPolicy.maskTree(a.getKey(), composite, false));
                 else map.put(a.getKey(), stored);
             }
         }
@@ -1654,7 +1672,7 @@ public class OtlpParserService {
                     continue;
                 }
                 Map<String, Object> one = new LinkedHashMap<>();
-                one.put("name", maskingPolicy.maskText(event.getName()));
+                one.put("name", maskingPolicy.maskContent(event.getName(), false));
                 if (event.getTimeUnixNano() != null) {
                     one.put("timeUnixNano", event.getTimeUnixNano());
                 }
@@ -1688,27 +1706,6 @@ public class OtlpParserService {
                     e.getClass().getSimpleName());
             return "{}";
         }
-    }
-
-    /** Govern nested values without turning a numeric canary into invalid unquoted JSON. */
-    private com.fasterxml.jackson.databind.JsonNode maskStructuredValue(com.fasterxml.jackson.databind.JsonNode value) {
-        if (value.isTextual()) return objectMapper.getNodeFactory().textNode(maskingPolicy.maskText(value.asText()));
-        if (value.isNumber()) {
-            Object safe = new com.observability.ingest.SafeProjectionMasking()
-                    .mask(Map.of("value", value.numberValue())).get("value");
-            return objectMapper.valueToTree(safe);
-        }
-        if (value.isArray()) {
-            var safe = objectMapper.createArrayNode();
-            for (var item : value) safe.add(maskStructuredValue(item));
-            return safe;
-        }
-        if (value.isObject()) {
-            var safe = objectMapper.createObjectNode();
-            value.fields().forEachRemaining(item -> safe.set(item.getKey(), maskStructuredValue(item.getValue())));
-            return safe;
-        }
-        return value.deepCopy();
     }
 
     private void saveMetric(String systemKey, String name, String tags, double value, String window, Instant ts) {
@@ -2047,8 +2044,8 @@ public class OtlpParserService {
         if (sourceUnit != null && !sourceUnit.isBlank() && !"1".equals(sourceUnit.trim())) {
             throw new IllegalArgumentException("LLM lifecycle counter unit must be dimensionless");
         }
-        if (value == null || !Double.isFinite(value) || value < 0d) {
-            throw new IllegalArgumentException("LLM lifecycle counter value must be finite and non-negative");
+        if (value == null || !Double.isFinite(value) || value < 0d || Math.rint(value) != value || value > 9_007_199_254_740_991d) {
+            throw new IllegalArgumentException("LLM lifecycle counter value must be a non-negative safe integer");
         }
         Map<String, String> tags = LlmLifecycleProjection.projectTags(metricName, attributes);
         if (!tags.containsKey(LlmLifecycleProjection.MODEL_TAG)
@@ -2061,10 +2058,9 @@ public class OtlpParserService {
             throw new IllegalArgumentException("LLM lifecycle mapping provenance exceeds storage limit");
         }
         Instant windowEnd = fromUnixNano(timeUnixNano, fallbackNow);
-        Instant windowStart = fromUnixNano(startTimeUnixNano, windowEnd.minusSeconds(60));
-        if (windowStart.isAfter(windowEnd)) {
-            windowStart = windowEnd.minusSeconds(60);
-        }
+        // A missing start time is not evidence of a first nonzero increment in this window.
+        Instant windowStart = fromUnixNano(startTimeUnixNano, Instant.EPOCH);
+        if (windowStart.isAfter(windowEnd) || windowStart.isBefore(Instant.EPOCH)) windowStart = Instant.EPOCH;
         MetricObservation observation = MetricObservation.createRaw(
                 metricId, metricName, windowStart, windowEnd, "raw", value,
                 null, null, null, null, null, List.of(), List.of(), tags,

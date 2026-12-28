@@ -81,6 +81,19 @@ final class InsightActivity {
         }
         if (events != null) {
             try {
+                var turns = events.insightTurnResults(systems, window.from(), window.to(), PageRequest.of(0, READ_LIMIT + 1));
+                if (turns.size() <= READ_LIMIT) {
+                    var answers = com.observability.metrics.BusinessEventFunnelQuery.answerOutcomes(turns);
+                    if (answers != null) {
+                        var feedback = section(output, "satisfaction");
+                        feedback.put("fallbackAnswers", answers.fallback());
+                        feedback.put("terminalAnswers", answers.total());
+                    }
+                }
+            } catch (RuntimeException failure) {
+                LOG.warn("Insight turn result query failed", failure);
+            }
+            try {
                 List<PageTraffic> traffic = events.insightPageViews(systems, window.from(), window.to()).stream()
                         .map(row -> new PageTraffic((String) row[0], (String) row[1], count(row[2]),
                                 count(row[3]) == 0 ? null : count(row[3])))
@@ -186,7 +199,7 @@ final class InsightActivity {
             }
             List<String> missingSystems = systems.stream().filter(s -> !systemsWithNonZero.contains(s)).toList();
             if (missingSystems.isEmpty()) return;
-            List<SpanEntity> windowSpans = spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(
+            List<SpanEntity> windowSpans = spans.findModelAnalyticsSpans(
                     missingSystems, window.from(), window.to());
             if (windowSpans == null || windowSpans.isEmpty()) return;
             Map<List<String>, Map<String, Double>> buckets = new LinkedHashMap<>();
@@ -335,14 +348,17 @@ final class InsightActivity {
             if (kind == null) continue;
             Measurements values = groups.computeIfAbsent(new Identity(span.getSystemKey(), kind, name), ignored -> new Measurements());
             values.calls++;
-            if ("ERROR".equalsIgnoreCase(span.getStatusCode())) {
+            String outcome = "RAG".equals(kind) ? attrs.path("rag.outcome").asText("").toLowerCase(Locale.ROOT) : "";
+            // Empty retrieval is a completed request. Relevance is a separate measure.
+            if ("ERROR".equalsIgnoreCase(span.getStatusCode()) || "error".equals(outcome)) {
                 values.failed++;
                 String trace = span.getTraceId();
                 if (values.failedTraces.size() < FAILED_TRACE_LIMIT && trace != null && trace.matches("[a-f0-9]{32}")) {
                     values.failedTraces.add(trace);
                 }
             }
-            if ("OK".equalsIgnoreCase(span.getStatusCode())) values.succeeded++;
+            else if ("OK".equalsIgnoreCase(span.getStatusCode()) || "hit".equals(outcome)
+                    || "empty".equals(outcome) || "below_threshold".equals(outcome)) values.succeeded++;
             Long duration = span.getDurationMs();
             if (duration != null && duration >= 0 && span.getClockSkewReason() == null) values.durations.add(duration);
         }

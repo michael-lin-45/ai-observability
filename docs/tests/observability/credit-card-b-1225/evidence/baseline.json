@@ -1,0 +1,142 @@
+{
+  "systemKey": "credit-card-jiuwen-java",
+  "active": {
+    "versionCode": "2026-12-12.1",
+    "contentSha256": "d19aadb93db961aa8749162c500d354815e5ae060e8f3aea761598daada24160",
+    "state": "ACTIVE"
+  },
+  "overviewGeneratedAt": "2026-12-25T04:21:24.451741900Z",
+  "window": {
+    "from": "2026-12-24T04:20:00Z",
+    "to": "2026-12-25T04:20:00Z",
+    "step": "5m"
+  },
+  "metrics": [
+    {
+      "id": "QLT-011",
+      "name": "RAG无有效检索结果占比",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "prometheus",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "RUN-006",
+      "name": "知识库向量检索平均耗时",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "prometheus",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "RUN-007",
+      "name": "Rerank 精排耗时分布",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "prometheus",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "RUN-008",
+      "name": "知识库检索耗时",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "prometheus",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "AGT-020",
+      "name": "工具实际终态执行总数",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "prometheus",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "QLT-024",
+      "name": "低置信度意图占比",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "prometheus",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "BUS-017",
+      "name": "搜索结果卡片点击率",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "business-event",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "QLT-021",
+      "name": "答案点赞数",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "answer-feedback",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "QLT-022",
+      "name": "答案点踩数",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "answer-feedback",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "QLT-023",
+      "name": "有评价回答覆盖率",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "answer-feedback",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    },
+    {
+      "id": "QLT-031",
+      "name": "已评价回答点赞占比",
+      "yamlStatus": "AVAILABLE",
+      "queryStatus": "NO_DATA",
+      "source": "answer-feedback",
+      "valuePoints": 0,
+      "overviewStatus": "NO_DATA"
+    }
+  ],
+  "observedAt": "2026-12-25T04:21:45.883944+00:00",
+  "historicalExample": {
+    "traceId": "ac7df6e243bc0a009e9a3986a772900f",
+    "intent": "POINTS_MALL_EXTRACT",
+    "systemKey": "credit-card-jiuwen-java",
+    "technical": "OK",
+    "calls": [
+      {
+        "stage": "keyword",
+        "spanId": "4db314e9137ec317",
+        "durationMs": 41,
+        "kind": "HTTP"
+      },
+      {
+        "stage": "embedding",
+        "spanId": "f96dfd09679e5356",
+        "durationMs": 314,
+        "kind": "HTTP"
+      },
+      {
+        "stage": "vectorSearch",
+        "spanId": "8acc2bc1d171b792",
+        "durationMs": 32,
+        "kind": "HTTP"
+      }
+    ]
+  }
+}

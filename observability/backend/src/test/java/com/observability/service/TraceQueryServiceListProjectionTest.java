@@ -28,6 +28,18 @@ import static org.mockito.Mockito.mock;
  */
 class TraceQueryServiceListProjectionTest {
 
+    @Test
+    void listKeepsFinalEntryIntentSeparateFromRouterHistory() throws Exception {
+        var root = span("root", null, "HTTP", "workflow.input", 1, 300, "{\"intent\":\"UNSUPPORTED\"}");
+        var first = span("domain", "root", "AGENT", "L0-DomainRouter", 2, 10, "{\"intent\":\"CHAT\"}");
+        var last = span("sub", "root", "AGENT", "L1-SubGraphRouter", 13, 20, "{\"intent\":\"UNKNOWN\"}");
+        var row = listVo(List.of(root, first, last));
+        assertEquals("UNSUPPORTED", row.getFinalIntent());
+        assertEquals("CHAT->UNKNOWN", row.getIntentSequence());
+        assertEquals(null, listVo(List.of(root, first, last,
+                span("other", null, "HTTP", "workflow.input", 50, 10, null))).getFinalIntent());
+    }
+
     private void assertDurationPair(List<SpanEntity> spans, Long expected, String reason) throws Exception {
         TraceListVO list = listVo(spans);
         TraceDetailVO detail = detailVo(spans);
@@ -167,6 +179,20 @@ class TraceQueryServiceListProjectionTest {
         TraceListVO vo = listVo(spans);
         assertNotNull(vo);
         assertEquals(1880L, vo.getDurationMs());
+    }
+
+    @Test
+    void dispatchOwnsWorkflowAndNestedGraphsButNotSiblingAgents() throws Exception {
+        long t = 1_000_000L;
+        var root = span("http", null, "SERVER", "POST /chat", t, 800);
+        var agent = span("agent", "http", "AGENT", "L2:Router catalog", t, 500,
+                "{\"ai.agent.name\":\"catalog_search\"}");
+        var run = span("graph", "agent", "GRAPH_RUN", "agent.graph.run Catalog", t, 450);
+        var node = span("step", "graph", "GRAPH_NODE", "step", t, 50);
+        var child = span("child", "step", "GRAPH_RUN", "agent.graph.run Profile", t, 20);
+        assertEquals("CatalogSearch", listVo(List.of(root, agent, run, node, child)).getAgentChain());
+        var other = span("other", "http", "AGENT", "L2-Transfer", t + 520, 70);
+        assertEquals("CatalogSearch+Transfer", listVo(List.of(root, agent, run, node, child, other)).getAgentChain());
     }
 
     @Test
@@ -310,6 +336,19 @@ class TraceQueryServiceListProjectionTest {
         TraceListVO vo = listVo(spans);
         assertEquals("ORCHESTRATION", vo.getIntent());
         assertEquals("AccountBalance+WealthPurchase", vo.getAgentChain());
+    }
+
+    @Test
+    void continuationUsesSkillOwnerOrActualRouterNames() throws Exception {
+        var router = span("a", null, "INTERNAL", "L1-ContextRouter", 1000, 10);
+        var skill = span("b", null, "INTERNAL", "skill:confirmation", 1011, 30,
+                "{\"agent.name\":\"WEALTH_PURCHASE\",\"agent.layer\":\"L2\"}");
+        assertEquals("WealthPurchase", listVo(List.of(router, skill)).getAgentChain());
+        Method assembler = TraceQueryService.class.getDeclaredMethod("assembleTraceDetail", String.class, List.class);
+        assembler.setAccessible(true);
+        TraceDetailVO detail = (TraceDetailVO) assembler.invoke(svc, "t-list", List.of(router, skill));
+        assertEquals("WealthPurchase", detail.getAgentChain());
+        assertEquals("ContextRouter", listVo(List.of(router)).getAgentChain());
     }
 
     @Test

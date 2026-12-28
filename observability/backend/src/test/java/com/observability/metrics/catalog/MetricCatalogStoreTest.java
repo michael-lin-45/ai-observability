@@ -56,16 +56,16 @@ class MetricCatalogStoreTest {
 
         MetricCatalogStore.VersionSnapshot active = store.activeVersion();
         MetricCatalogStore.VersionSnapshot draft = store.draftVersion();
-        assertThat(active.versionCode()).isEqualTo("2026-12-12.1");
+        assertThat(active.versionCode()).isEqualTo("2026-12-28.2");
         assertThat(active.state()).isEqualTo("ACTIVE");
-        assertThat(active.rowCount()).isEqualTo(99);
+        assertThat(active.rowCount()).isEqualTo(101);
         assertThat(active.sourceSha256()).hasSize(64);
         assertThat(active.contentSha256()).hasSize(64);
         assertThat(active.contentHashVersion()).isEqualTo(2);
         assertThat(draft.state()).isEqualTo("DRAFT");
-        assertThat(draft.rowCount()).isEqualTo(99);
-        assertThat(store.listAll(active.id())).hasSize(99);
-        assertThat(store.listAll(draft.id())).hasSize(99);
+        assertThat(draft.rowCount()).isEqualTo(101);
+        assertThat(store.listAll(active.id())).hasSize(101);
+        assertThat(store.listAll(draft.id())).hasSize(101);
         // BUS-009 is a workbook row without a declared SLO pair, so it must persist no threshold.
         assertThat(store.find(active.id(), "BUS-009"))
                 .hasValueSatisfying(document ->
@@ -88,7 +88,7 @@ class MetricCatalogStoreTest {
         store.initializeRuntimeCatalog();
 
         assertThat(entries.count()).isEqualTo(entryCount);
-        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-12.1");
+        assertThat(store.activeVersion().versionCode()).isEqualTo("2026-12-28.2");
         assertThat(store.activeVersion().contentSha256()).isEqualTo(activeHash);
         assertThat(store.find(store.activeVersion().id(), "BUS-018"))
                 .hasValueSatisfying(document ->
@@ -107,7 +107,7 @@ class MetricCatalogStoreTest {
         store.initializeIfEmpty();
 
         assertThat(versions.count()).isEqualTo(2);
-        assertThat(entries.count()).isEqualTo(198);
+        assertThat(entries.count()).isEqualTo(202);
         var reversed = new ArrayList<>(store.listAll(store.activeVersion().id()));
         Collections.reverse(reversed);
         assertThat(store.contentSha256(reversed))

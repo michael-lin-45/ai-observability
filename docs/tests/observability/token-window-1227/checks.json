@@ -1,0 +1,121 @@
+{
+  "batch": "token-p0/1227-1317",
+  "base": "d395e55b",
+  "build": "aabd0a6586c4b0ad9e6f1e2a9eb59b2fb009d063925785cee1be4e36b0d6d485",
+  "prior": "86aad4df4017d85b35bca76de89f98d00d14ed9ebae7207ca46a32e2cefec98f",
+  "archiveManifest": "ce28c565bf787ee399322e9dff4bfbabc7e62391c63b151b1081362c5925530a",
+  "backendTests": 77,
+  "frontendTests": 64,
+  "splitCheckExit": 0,
+  "launch": {
+    "spring": {
+      "sha": "710030f1a0ade63a2c7d6b475d309f4284b8f9bf364e3eec24b92ef659f93921",
+      "system": "mbank-demo",
+      "api": "/api/bank/chat",
+      "port": 29654,
+      "started": "2026-12-27T04:29:32.445Z"
+    },
+    "jw": {
+      "sha": "5cc2367359a0ff6c183a5a6de914ad17924496be17f66041f456566d600555bc",
+      "system": "mobile-bank-jiuwen-java",
+      "api": "/api/jiuwen/workflow-bank/chat",
+      "port": 29675,
+      "started": "2026-12-27T04:28:46.167Z"
+    }
+  },
+  "ui": {
+    "spring": {
+      "mode": "spring-flow",
+      "from": "2026-12-27T04:31:21.486Z",
+      "events": [
+        [
+          "/api/bank/chat",
+          200
+        ],
+        [
+          "/api/bank/chat",
+          200
+        ],
+        [
+          "/api/bank/chat",
+          200
+        ]
+      ],
+      "checks": [
+        {
+          "query": "查一下我的账户余额",
+          "status": 200,
+          "chars": 406,
+          "hasAmount": false,
+          "hasBalance": true
+        },
+        {
+          "query": "我想转账",
+          "status": 200,
+          "chars": 518,
+          "hasAmount": false,
+          "hasBalance": true
+        },
+        {
+          "query": "李小白",
+          "status": 200,
+          "chars": 667,
+          "hasAmount": true,
+          "hasBalance": true
+        }
+      ],
+      "to": "2026-12-27T04:31:41.706Z",
+      "keys": []
+    },
+    "jw": {
+      "mode": "jw-flow",
+      "from": "2026-12-27T04:31:27.662Z",
+      "events": [
+        [
+          "/api/jiuwen/workflow-bank/chat",
+          200
+        ],
+        [
+          "/api/jiuwen/workflow-bank/chat",
+          200
+        ],
+        [
+          "/api/jiuwen/workflow-bank/chat",
+          200
+        ]
+      ],
+      "checks": [
+        {
+          "query": "查一下我的账户余额",
+          "status": 200,
+          "chars": 439,
+          "hasAmount": false,
+          "hasBalance": true
+        },
+        {
+          "query": "我想转账",
+          "status": 200,
+          "chars": 552,
+          "hasAmount": false,
+          "hasBalance": true
+        },
+        {
+          "query": "李小白",
+          "status": 200,
+          "chars": 706,
+          "hasAmount": true,
+          "hasBalance": true
+        }
+      ],
+      "to": "2026-12-27T04:32:32.663Z",
+      "keys": []
+    }
+  },
+  "card": {
+    "rc": 0,
+    "read": 0,
+    "start": 1798345653.8173869,
+    "end": 1798345731.6098752
+  },
+  "applicationTests": "real browser / demo accounts"
+}

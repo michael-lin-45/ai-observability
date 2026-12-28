@@ -30,7 +30,10 @@
     pwsh -File scripts/dev/start-all.ps1
     pwsh -File scripts/dev/start-all.ps1 -Check
     pwsh -File scripts/dev/start-all.ps1 -DryRun
-    pwsh -File scripts/dev/start-all.ps1 -Only spring-ai,shared-rag
+    pwsh -File scripts/dev/start-all.ps1 -Only spring-ai,jiuwen
+    # JIUWEN_RAG_MODE=shared requires SHARED_RAG_TOKEN and an explicit shared-rag unit when using -Only.
+    $env:JIUWEN_RAG_MODE = 'shared'
+    pwsh -File scripts/dev/start-all.ps1 -Only shared-rag,jiuwen
     pwsh -File scripts/dev/start-all.ps1 -AiInsights
 #>
 param(
@@ -76,7 +79,13 @@ $PromExe       = Join-Path $Root 'observability\prometheus-3.14.0.windows-386\pr
 
 $ObsDb      = if ($env:OBS_DB) { $env:OBS_DB } else { Join-Path $Root 'tmp\run-1210\db-new\observability' }
 $IngestTok  = if ($env:OBS_INGEST_TOKEN) { $env:OBS_INGEST_TOKEN } else { throw 'Missing required development credential' }
-$RagToken   = if ($env:SHARED_RAG_TOKEN) { $env:SHARED_RAG_TOKEN } else { throw 'Missing required development credential' }
+$RagMode = if ($env:JIUWEN_RAG_MODE) { $env:JIUWEN_RAG_MODE } else { 'local' }
+if ($RagMode -cnotin @('local','shared')) { throw 'JIUWEN_RAG_MODE must be local or shared' }
+$RagToken = $env:SHARED_RAG_TOKEN
+$requested = @($Only -split ',' | ForEach-Object { $_.Trim() })
+$needsRag = ($requested -contains 'shared-rag') -or ($RagMode -eq 'shared' -and (!$Only -or $requested -contains 'jiuwen'))
+if ($needsRag -and !$Check -and !$DryRun -and [string]$RagToken -cnotmatch '^[A-Za-z0-9_-]{24,}$') { throw 'Set SHARED_RAG_TOKEN for shared RAG' }
+Write-Host "Jiuwen RAG mode = $RagMode"
 $AgentJar   = Join-Path $Root 'observability\opentelemetry-javaagent.jar'
 $AdapterDir = Join-Path $Root 'demo/mobile-bank-jiuwen-java/adapter'
 . (Join-Path $PSScriptRoot 'workflow-bank.ps1')
@@ -107,6 +116,9 @@ $BuildAi    = if ($env:SPRING_AI_BUILD_DIR)     { $env:SPRING_AI_BUILD_DIR }    
 $BuildRag   = if ($env:SPRING_AI_RAG_BUILD_DIR) { $env:SPRING_AI_RAG_BUILD_DIR } else { Join-Path $BuildDir 'spring-ai-rag' }
 
 $Units = @('obs-backend','otelcol','prometheus','spring-ai','shared-rag','jiuwen','obs-ui','ui-spring','ui-jiuwen')
+if ($RagMode -eq 'local' -and $requested -notcontains 'shared-rag') {
+    $Units = @($Units | Where-Object { $_ -ne 'shared-rag' })
+}
 $PortOf = @{
     'obs-backend' = $ObsPort;  'otelcol'   = $OtelPort;  'spring-ai'  = $AppPort
     'shared-rag'  = $RagPort;  'jiuwen'    = $JiuwenPort
@@ -169,6 +181,22 @@ function Test-Ready([string]$Unit) {
 
 $script:Started = @()
 
+function Get-ObservationEnvironment([string]$Role) {
+    $settings = @{}
+    foreach ($line in Get-Content (Join-Path $PSScriptRoot 'observation.defaults')) {
+        $scope, $entry = $line -split ' ', 2
+        if ($scope -in @('all', $Role)) {
+            $key, $value = $entry -split '=', 2
+            $settings[$key] = $value.Replace('@http@', "http://127.0.0.1:$OtelPort")
+        }
+    }
+    if ($env:JDK_JAVA_OPTIONS) {
+        $settings.JDK_JAVA_OPTIONS = "$env:JDK_JAVA_OPTIONS $($settings.JDK_JAVA_OPTIONS)"
+    }
+    if (!$settings.OTEL_SERVICE_NAME) { throw "Missing observation profile: $Role" }
+    return $settings
+}
+
 function Go([string]$Name, [string]$File, [string[]]$CliArgs, [string]$WorkDir, [hashtable]$ChildEnv = @{}) {
     # PowerShell 7.0 compatibility. Restrict overrides to process creation, including failures.
     $prior = @{}
@@ -215,6 +243,7 @@ if ($Check) {
     $fmt = '{0,-13} {1,-7} {2,-8} {3}'
     Write-Host ($fmt -f 'UNIT','PORT','LISTEN','READY')
     foreach ($u in $Units) {
+        if ($Only -and $requested -notcontains $u) { continue }
         $p   = $PortOf[$u]
         $lis = Test-Listening $p
         $rdy = Test-Ready $u
@@ -234,7 +263,15 @@ if (-not $Check -and -not $DryRun -and -not $Detached) {
     if ($Only) { $cl += (' -Only "{0}"' -f $Only) }
     if ($AiInsights) { $cl += ' -AiInsights' }
     $cl += ' -Detached'
+    # WMI otherwise inherits the service environment and loses shell-only RAG settings.
+    # Supply the environment out of band, never in the command line or logs.
+    $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{
+        EnvironmentVariables = [string[]]@(Get-ChildItem Env: | Where-Object {
+            $_.Name -ne 'OBS_JVM_OPTS'
+        } | ForEach-Object { "$($_.Name)=$($_.Value)" })
+    }
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+        ProcessStartupInformation = $startup
         CommandLine      = $cl
         CurrentDirectory = $Root
     }
@@ -310,6 +347,15 @@ foreach ($u in $targets) {
     }
 
     $launched = $true
+    if ($u -in @('spring-ai','shared-rag') -or ($u -eq 'jiuwen' -and $RagMode -eq 'local')) {
+        if (!$env:WORKFLOW_BANK_PRODUCT_CATALOG_DB) {
+            $catalogDb = & python -B (Join-Path $PSScriptRoot 'prepare-rag-catalog.py')
+            if ($LASTEXITCODE -ne 0 -or !$catalogDb -or !(Test-Path -LiteralPath $catalogDb -PathType Leaf)) {
+                throw 'Failed to prepare demo RAG catalog'
+            }
+            $env:WORKFLOW_BANK_PRODUCT_CATALOG_DB = $catalogDb
+        }
+    }
     switch ($u) {
         'otelcol' {
             $env:OBS_INGEST_TOKEN = $IngestTok
@@ -335,7 +381,7 @@ foreach ($u in $targets) {
             # 直接以 JVM 系统属性传入（Windows cmd 里 `;` 不是命令分隔符，可安全内联）。
             $DbUrl = "jdbc:h2:file:$ObsDbJdbc;MODE=MySQL;DATABASE_TO_LOWER=TRUE"
             # 整个值必须自带双引号：Start-Process 不补引号，含空格会被 mvn 拆成多个选项。
-            $JvmInner = "-Dspring.datasource.url=$DbUrl -Dspring.datasource.username=sa"
+            $JvmInner = "-Xms128m -Xmx1280m -XX:+UseG1GC -XX:ActiveProcessorCount=4 -Dspring.datasource.url=$DbUrl -Dspring.datasource.username=sa"
             # 「AI 洞察」入口开关是进程内存态、缺省关闭：只有带 -AiInsights 才在启动时打开。
             if ($AiInsights) { $JvmInner += ' -Dobs.ai-insights-enabled=true' }
             # Tomcat 访问日志：登录排障必须看到"请求到底有没有到达后端"。
@@ -369,26 +415,16 @@ foreach ($u in $targets) {
                 '--web.listen-address', "127.0.0.1:$PromPort") $Root
         }
         'spring-ai' {
-            $env:OTEL_SERVICE_NAME = 'mobile-ai-bank-agent'
-            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
-            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
-            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             Go 'spring-ai' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildAi",
-                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",'spring-boot:run') $SpringRoot
-            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",'spring-boot:run') $SpringRoot (Get-ObservationEnvironment spring)
         }
         'shared-rag' {
-            $env:OTEL_SERVICE_NAME = 'mobile-ai-bank-agent-shared-rag'
-            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
-            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
-            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             # ★ 值必须自带双引号：Start-Process 只做命令行拼接、不补引号，
             #   否则 mvn 会把 --bank.shared-rag.enabled 当成自己的选项直接报
             #   "Unrecognized option: --bank.shared-rag.enabled=true"。
             $sbArgs = '-Dspring-boot.run.arguments="' + "--server.port=$RagPort --bank.shared-rag.enabled=true" + '"'
             Go 'shared-rag' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildRag",
-                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $SpringRoot @{ BANK_SHARED_RAG_TOKEN = $RagToken }
-            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $SpringRoot ((Get-ObservationEnvironment rag) + @{ BANK_SHARED_RAG_TOKEN = $RagToken })
         }
         'jiuwen' {
             $JiuwenJar = Get-WorkflowBankJar $AdapterDir
@@ -408,10 +444,6 @@ foreach ($u in $targets) {
                     Write-Warning "提示：Jiuwen 源码 ($($newerSrc.Name)) 比预编译 jar 更新，如需生效请先重打包 workflow-bank jar。"
                 }
             }
-            $env:OTEL_SERVICE_NAME = 'mobile-bank-jiuwen-java-workflow'
-            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
-            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
-            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             $env:WORKFLOW_BANK_ACCOUNT_DB = $AccountDb
             $env:WORKFLOW_BANK_ACCOUNT_CUSTOMER = $CustomerId
             # agent 档模型三件套 + 分层路由注册表（routing.domains/intents）。
@@ -456,7 +488,7 @@ foreach ($u in $targets) {
             }
             # RAG 共用：Jiuwen 的产品解读/推荐检索走 shared-rag 单元（Spring AI 应用第二实例，18085）。
             # 没起来就告警——jiuwen 本身能起，但 WEALTH_INTERPRET 的检索腿会降级（FALLBACK_HIT/ERROR）。
-            if (-not (Test-Listening $RagPort)) {
+            if ($RagMode -eq 'shared' -and -not (Test-Listening $RagPort)) {
                 Write-Warning "shared-rag($RagPort) 未就绪：Jiuwen 产品解读/RAG 检索将降级（可先 -Only shared-rag）"
             }
             # 两个旁路依赖只告警不拦启动：观测平台没起 → BFF/遥测 503；采集器没起 → 遥测腿静默丢失。
@@ -466,10 +498,15 @@ foreach ($u in $targets) {
             if (-not (Test-Listening $OtelPort)) {
                 Write-Warning "otelcol($OtelPort) 未就绪：Jiuwen 的 trace/metrics 遥测腿静默丢失（可先 -Only otelcol）"
             }
+            if ($RagMode -eq 'shared') {
+                $modelArgs += '--workflow.bank.products.local=false'
+                $modelArgs += "--workflow.bank.shared-rag-url=http://127.0.0.1:$RagPort/internal/bank/product-knowledge"
+            } else {
+                $modelArgs += '--workflow.bank.products.local=true'
+            }
             Go 'jiuwen' 'java' (@('-jar',$JiuwenJar,
                 "--server.port=$JiuwenPort",'--server.address=127.0.0.1',
                 "--workflow.bank.platform-base-url=http://127.0.0.1:$ObsPort",
-                "--workflow.bank.shared-rag-url=http://127.0.0.1:$RagPort/internal/bank/product-knowledge",
                 '--workflow.bank.owner-registered=true',
                 '--workflow.bank.input-execution.observation-enabled=true',
                 # ★ 业务图链路追踪的开关就是这行：ObservedGraphTracer.open 只认 Spring 属性
@@ -485,12 +522,12 @@ foreach ($u in $targets) {
                 '--workflow.bank.server-turn-metrics.service-name=mobile-bank-jiuwen-java-workflow',
                 '--workflow.bank.server-turn-metrics.producer-id=mobile-bank-jiuwen-java-workflow',
                 "--workflow.bank.server-turn-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
-                "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root @{
+                "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root ((Get-ObservationEnvironment jw) + @{
                 WORKFLOW_BANK_INGEST_TOKEN = $IngestTok
-                WORKFLOW_BANK_SHARED_RAG_TOKEN = $RagToken
+                WORKFLOW_BANK_SHARED_RAG_TOKEN = if ($RagMode -eq 'shared') { $RagToken } else { $null }
                 WORKFLOW_BANK_MODEL_API_KEY = $ModelKey
-            }
-            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER','WORKFLOW_BANK_ACCOUNT_DB','WORKFLOW_BANK_ACCOUNT_CUSTOMER')
+            })
+            Clear-Env @('WORKFLOW_BANK_ACCOUNT_DB','WORKFLOW_BANK_ACCOUNT_CUSTOMER')
         }
         'obs-ui' {
             $env:OBS_UI_PORT = "$ObsUiPort"

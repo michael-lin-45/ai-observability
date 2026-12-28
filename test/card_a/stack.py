@@ -28,9 +28,20 @@ def ready(port, proc):
     raise TimeoutError(port)
 
 def start(name,port,cmd,cwd=w,**updates):
+    child = env | updates
+    if name in ('spring', 'jw', 'rag') or updates.get('CARD_APP_LOGS') == 'true':
+        if __package__:
+            from .observation_defaults import observation_environment, direct_model_environment
+        else:
+            from observation_defaults import observation_environment, direct_model_environment
+        if name in ('spring', 'jw', 'rag') and 'OTEL_EXPORTER_OTLP_ENDPOINT' in updates:
+            child = env | observation_environment(name, updates['OTEL_EXPORTER_OTLP_ENDPOINT'], updates)
+        if 'JDK_JAVA_OPTIONS' in env and 'JDK_JAVA_OPTIONS' not in updates:
+            child['JDK_JAVA_OPTIONS'] = env['JDK_JAVA_OPTIONS']
+        child = direct_model_environment(child)
     with socket.socket() as s: s.bind((addr,port))
     with (w/f'{name}.log').open('ab') as out:
-        proc=subprocess.Popen(cmd,env=env|updates,cwd=cwd,creationflags=subprocess.CREATE_NO_WINDOW,stdout=out,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)
+        proc=subprocess.Popen(cmd,env=child,cwd=cwd,creationflags=subprocess.CREATE_NO_WINDOW,stdout=out,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)
     info=dict(pid=proc.pid,created=psutil.Process(proc.pid).create_time(),port=port)
     (w/f'{name}.pid.json').write_text(json.dumps(info))
     print(name,proc.pid,port,flush=True)
@@ -54,13 +65,16 @@ def jar(name,path):
     print(name,hashlib.sha256(dest.read_bytes()).hexdigest(),flush=True)
     return dest
 
+# The unified platform processes several applications' histories concurrently.
+# Do not inherit the per-demo JVM's startup-only compilation and small serial heap.
+platform_flags=['-XX:ActiveProcessorCount=4','-XX:+UseG1GC','-Xms384m','-Xmx1280m','-Dfile.encoding=UTF-8']
 flags=['-XX:TieredStopAtLevel=1','-XX:ActiveProcessorCount=3','-Xmx700m','-Dfile.encoding=UTF-8']
 def api():
     cfg=dict(OBS_BOOTSTRAP_ADMIN_USERNAME='cardadmin',OBS_BOOTSTRAP_ADMIN_PASSWORD=secret('admin'),
              OBS_INGEST_TOKEN=secret('ingest'),OBS_REDIS_PORT='29601',OBS_REDIS_DATABASE='0',
              OBS_PROMETHEUS_URL='http://127.0.0.1:29610',OBS_ALERT_SCHEDULER_ENABLED='false',
              OBS_DEMO_SEED_SYSTEMS='false',OBS_CORS_ALLOWED_ORIGINS='http://127.0.0.1:29605')
-    p=start('backend',29600,['java',*flags,'-jar',w/'backend.jar','--server.port=29600','--server.address='+addr,
+    p=start('backend',29600,['java',*platform_flags,'-jar',w/'backend.jar','--server.port=29600','--server.address='+addr,
                  '--management.server.port=29602','--management.server.address='+addr],**cfg)
     ready(29602,p)
     time.sleep(5)
@@ -94,7 +108,7 @@ def platform():
         api()
         stop('backend')
         sql=f"""INSERT INTO obs_system (system_key,display_name,status,mapping_profile,resource_service_names,deployment_environment,created_at,updated_at)
-        VALUES ('{system}','信用卡服务','ACTIVE','openjiuwen-v1','["card-gateway","card-intent","card-rights","card-mock"]','demo',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+        VALUES ('{system}','信用卡-惠享生活','ACTIVE','openjiuwen-v1','["card-gateway","card-intent","card-rights","card-mock","card-domain-mock","card-local-deal","card-marketing-activities","card-points-mall"]','demo',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
         INSERT INTO obs_system_producer (producer,system_key,created_at) VALUES ('card-gateway','{system}',CURRENT_TIMESTAMP);"""
         h2=w/'m2/com/h2database/h2/2.3.232/h2-2.3.232.jar'
         r=subprocess.run(['java','-Dfile.encoding=UTF-8','-cp',h2,'org.h2.tools.Shell','-url',

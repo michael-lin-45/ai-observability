@@ -465,7 +465,7 @@ class CardAuxModelContractTest {
         }
 
         SpanRepository repo = mock(SpanRepository.class);
-        when(repo.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(anyList(), any(), any()))
+        when(repo.findModelAnalyticsSpans(anyList(), any(), any()))
                 .thenReturn(spans);
         AuxModelSummaryService service = new AuxModelSummaryService(repo, mapper);
 
@@ -586,7 +586,7 @@ class CardAuxModelContractTest {
     @Test
     void auxModelControllerEnforcesScopeAndValidatesModelKind() {
         SpanRepository repo = mock(SpanRepository.class);
-        when(repo.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(anyList(), any(), any()))
+        when(repo.findModelAnalyticsSpans(anyList(), any(), any()))
                 .thenReturn(List.of(span(SYS, TRACE, "e1", null, "aux:embed", "INTERNAL", 0, 25, "OK",
                         Map.of("ai.aux.kind", "EMBEDDING", "ai.aux.input_tokens", "12"))));
         AuxModelSummaryService service = new AuxModelSummaryService(repo, mapper);

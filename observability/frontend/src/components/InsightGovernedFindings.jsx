@@ -182,11 +182,10 @@ export function InsightGovernedFindings() {
           )}
         </section>
 
-        {lowSampleRows.length > 0 && (
+        {diagnostics && lowSampleRows.length > 0 && (
           <section data-testid="governed-low-sample">
-            <SectionTitle color="#ad6800" text={phrase(diagnostics ? '低样本观测线索' : '样本不足的观测')} />
-            <div className="ix-note">{diagnostics ? '样本未达到规则门禁，仅供排查，不是当前自动结论。'
-              : phrase('样本量不足，暂无法判断是否异常。')}</div>
+            <SectionTitle color="#ad6800" text={phrase('低样本观测线索')} />
+            <div className="ix-note">{phrase('样本未达到规则门禁，仅供排查，不是当前自动结论。')}</div>
             <div className="ix-rows">
               {lowSampleRows.map((row) => {
                 const params = new URLSearchParams({ metricId: row.metricId });

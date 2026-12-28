@@ -373,7 +373,7 @@ class BusinessEventFunnelQueryTest {
     @Test
     void fallbackAndChitchatCountOncePerTurnAndRateUsesAllTerminalTurns() {
         MetricQueryResult count = BusinessEventFunnelQuery.evaluate(
-                query("BUS-002", "ai.agent.fallback_or_chitchat.count"),
+                query("BUS-002", "ai.agent.fallback.count"),
                 List.of(
                         outcome("t-1", "fallback", T0.minusSeconds(40)),
                         outcome("t-1", "fallback", T0.minusSeconds(39)),
@@ -382,7 +382,7 @@ class BusinessEventFunnelQueryTest {
                 T0,
                 Duration.ofMinutes(10));
         MetricQueryResult rate = BusinessEventFunnelQuery.evaluate(
-                query("BUS-003", "ai.agent.fallback_or_chitchat.rate"),
+                query("BUS-003", "ai.agent.fallback.rate"),
                 List.of(
                         outcome("t-1", "fallback", T0.minusSeconds(40)),
                         outcome("t-1", "fallback", T0.minusSeconds(39)),
@@ -391,14 +391,19 @@ class BusinessEventFunnelQueryTest {
                 T0,
                 Duration.ofMinutes(10));
 
-        assertThat(count.points().get(count.points().size() - 1).value()).isEqualTo(2.0);
-        assertThat(rate.points().get(rate.points().size() - 1).value()).isEqualTo(2.0 / 3.0);
+        assertThat(count.points().get(count.points().size() - 1).value()).isEqualTo(1.0);
+        assertThat(rate.points().get(rate.points().size() - 1).value()).isEqualTo(1.0 / 3.0);
+        var split = List.of(outcome("a", "fallback", T0.minusSeconds(8)), outcome("b", "chitchat", T0.minusSeconds(6)),
+                outcome("c", "chitchat", T0.minusSeconds(5)), outcome("d", "completed", T0.minusSeconds(4)));
+        assertThat(lastValue("BUS-022", split)).isEqualTo(2);
+        assertThat(lastValue("BUS-023", split)).isEqualTo(0.5);
+        assertThat(lastValue("BUS-003", split)).isEqualTo(0.25);
     }
 
     @Test
     void cancelledAndErrorTurnsDoNotEnterFallbackCohort() {
         MetricQueryResult count = BusinessEventFunnelQuery.evaluate(
-                query("BUS-002", "ai.agent.fallback_or_chitchat.count"),
+                query("BUS-002", "ai.agent.fallback.count"),
                 List.of(
                         outcome("t-1", "fallback", T0.minusSeconds(40)),
                         outcome("t-2", "cancelled", T0.minusSeconds(30)),
@@ -406,7 +411,7 @@ class BusinessEventFunnelQueryTest {
                 T0,
                 Duration.ofMinutes(10));
         MetricQueryResult rate = BusinessEventFunnelQuery.evaluate(
-                query("BUS-003", "ai.agent.fallback_or_chitchat.rate"),
+                query("BUS-003", "ai.agent.fallback.rate"),
                 List.of(
                         outcome("t-1", "fallback", T0.minusSeconds(40)),
                         outcome("t-2", "cancelled", T0.minusSeconds(30)),
@@ -809,6 +814,8 @@ class BusinessEventFunnelQueryTest {
         events.add(reasonedOutcome("q-3", "fallback", "REROUTE_EXHAUSTED", T0.minusSeconds(70)));
         events.add(reasonedOutcome("q-4", "fallback", "UNABLE_TO_ANSWER", T0.minusSeconds(65)));
         events.add(reasonedOutcome("q-4", "completed", null, T0.minusSeconds(60)));
+        // A valid business rule denial is not a model refusal or fallback.
+        events.add(reasonedOutcome("q-5", "error", "BUSINESS_REJECTED", T0.minusSeconds(55)));
 
         assertThat(lastValue("QLT-027", events)).isEqualTo(0.4);
     }

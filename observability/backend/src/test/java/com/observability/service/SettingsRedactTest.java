@@ -27,6 +27,31 @@ class SettingsRedactTest {
     }
 
     @Test
+    void privacySettingSurvivesServiceRestart() {
+        var database = new org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder()
+                .setType(org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType.H2)
+                .generateUniqueName(true).build();
+        try {
+            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(database);
+            var first = new SettingsService(null);
+            first.setJdbcTemplate(jdbc);
+            first.loadExcludedFromAll();
+            first.setRedactUserData(true);
+
+            var restarted = new SettingsService(null);
+            restarted.setJdbcTemplate(jdbc);
+            restarted.loadExcludedFromAll();
+            assertThat(restarted.isRedactUserData()).isTrue();
+
+            restarted.setRedactUserData(false);
+            first.loadExcludedFromAll();
+            assertThat(first.isRedactUserData()).isFalse();
+        } finally {
+            database.shutdown();
+        }
+    }
+
+    @Test
     void prodProfileDefaultRedactUserDataTrue() {
         Environment env = mock(Environment.class);
         org.mockito.Mockito.when(env.getProperty("obs.redact-user-data", Boolean.class, Boolean.FALSE))
@@ -36,7 +61,7 @@ class SettingsRedactTest {
     }
 
     @Test
-    void traceQueryMasksIoOnlyWhenRedactEnabled() throws Exception {
+    void traceQueryAlwaysProtectsIdentitiesAndRedactsAmountWhenEnabled() throws Exception {
         SettingsService settings = new SettingsService(mock(Environment.class));
         TraceQueryService service = new TraceQueryService(
                 mock(SpanRepository.class),
@@ -46,19 +71,20 @@ class SettingsRedactTest {
                 new ObjectMapper(),
                 settings);
         SpanEntity entity = ioSpan("帮我给 13800138000 转账");
+        entity.setIoPromptMasked("帮我给 13800138000 转账金额 20000 元");
 
         Method mapper = TraceQueryService.class.getDeclaredMethod("entityToVO", SpanEntity.class);
         mapper.setAccessible(true);
 
         SpanNodeVO raw = (SpanNodeVO) mapper.invoke(service, entity);
-        assertThat(raw.getIoPrompt()).contains("13800138000");
+        assertThat(raw.getIoPrompt()).contains("138****8000", "20000").doesNotContain("13800138000");
 
         settings.setRedactUserData(true);
         SpanNodeVO masked = (SpanNodeVO) mapper.invoke(service, entity);
         assertThat(masked.getIoPrompt()).contains("138****8000");
-        assertThat(masked.getIoPrompt()).doesNotContain("13800138000");
+        assertThat(masked.getIoPrompt()).doesNotContain("13800138000", "20000");
         assertThat(masked.getAttributes().get("ai.io.prompt")).contains("138****8000");
-        assertThat(masked.getAttributes().get("ai.io.prompt")).doesNotContain("13800138000");
+        assertThat(masked.getAttributes().get("ai.io.prompt")).doesNotContain("13800138000", "20000");
     }
 
     @Test

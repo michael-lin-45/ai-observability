@@ -10,13 +10,23 @@ export function projectCalls(forest, mode) {
     const { id, type } = item.span;
     const direct = parent.get(id);
     const ancestor = nearest.get(direct);
-    if (mode === 'business' ? type === 'http' : terminal?.has(id) && direct != null) {
-      if (ancestor) nearest.set(id, { ...ancestor, skipped: ancestor.skipped + 1 });
+    const hideGateway = mode !== 'full' && type === 'gateway' && !item.span.err;
+    const upstream = ancestor && visible[ancestor.idx].span;
+    const repeatedForward = ancestor?.gateways > 0 && upstream.type === 'http'
+      && item.span.name && upstream.name === item.span.name;
+    const hideHttp = type === 'http' && !item.span.err && (mode === 'business'
+      || (mode === 'compact' && (repeatedForward || (terminal.has(id) && direct != null))));
+    if (hideGateway || hideHttp) {
+      if (ancestor) nearest.set(id, {
+        ...ancestor, skipped: ancestor.skipped + 1,
+        gateways: (ancestor.gateways || 0) + Number(hideGateway),
+      });
       continue;
     }
     const idx = visible.length;
     visible.push({ ...item, idx });
-    if (ancestor) edges.push({ from: ancestor.idx, to: idx, skipped: ancestor.skipped });
+    if (ancestor) edges.push({ from: ancestor.idx, to: idx, skipped: ancestor.skipped,
+      ...(ancestor.gateways ? { gateways: ancestor.gateways } : {}) });
     nearest.set(id, { idx, skipped: 0 });
   }
   return { items: visible, edges };

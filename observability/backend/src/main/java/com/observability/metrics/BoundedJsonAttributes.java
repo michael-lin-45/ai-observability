@@ -3,6 +3,7 @@ package com.observability.metrics;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.OtlpMetricPayload;
+import com.observability.ingest.IngestMaskingPolicy;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -22,6 +23,7 @@ public final class BoundedJsonAttributes {
     static final String TRUNCATED_KEY = "__truncated__";
 
     private final ObjectMapper objectMapper;
+    private final IngestMaskingPolicy masking = new IngestMaskingPolicy();
 
     public BoundedJsonAttributes(ObjectMapper objectMapper) {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
@@ -55,20 +57,21 @@ public final class BoundedJsonAttributes {
                 continue;
             }
 
-            key = mask.apply(key);
+            if (IngestMaskingPolicy.isCredentialKey(key) || !key.equals(masking.maskContent(key, false))) continue;
+                        key = mask.apply(key);
             if (key.codePointCount(0, key.length()) > MAX_KEY_CODE_POINTS) {
                 truncated = true;
                 continue;
             }
             Object value = scalarValue(attribute.getValue());
             String text = value.toString();
-            String safe = mask.apply(text);
+            String safe = mask.apply(masking.maskValue(key, text));
             // A masked number must be quoted. Keep normal numbers and booleans typed.
             if (value instanceof String || !safe.equals(text)) {
                 value = safe;
                 if (safe.codePointCount(0, safe.length()) > MAX_VALUE_CODE_POINTS) {
                     // Shortening may create a new numeric boundary. Recheck before JSON sizing.
-                    String prefix = mask.apply(firstCodePoints(safe, MAX_VALUE_CODE_POINTS));
+                    String prefix = mask.apply(masking.maskValue(key, firstCodePoints(safe, MAX_VALUE_CODE_POINTS)));
                     value = prefix.codePointCount(0, prefix.length()) > MAX_VALUE_CODE_POINTS
                             ? firstCodePoints(prefix, MAX_VALUE_CODE_POINTS) : prefix;
                     truncated = true;

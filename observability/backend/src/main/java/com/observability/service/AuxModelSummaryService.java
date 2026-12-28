@@ -322,6 +322,17 @@ public class AuxModelSummaryService {
 
     private record SpanIdentityKey(String systemKey, String traceId, String spanId) {}
 
+    /** Repository BETWEEN includes the right endpoint. Adjacent call windows must not overlap. */
+    static List<SpanEntity> inWindow(List<SpanEntity> spans, Instant from, Instant to) {
+        if (spans == null) return List.of();
+        return spans.stream().filter(Objects::nonNull).filter(s -> s.getStartTime() == null
+                || (!s.getStartTime().isBefore(from) && s.getStartTime().isBefore(to))).toList();
+    }
+
+    static List<SpanEntity> windowSpans(List<SpanEntity> spans, Instant from, Instant to) {
+        return deduplicateByIdentity(inWindow(spans, from, to)).spans();
+    }
+
     public record DeduplicatedSpans(List<SpanEntity> spans, int replayedCount) {}
 
     /**
@@ -400,6 +411,8 @@ public class AuxModelSummaryService {
             Map<String, String> attrs = span.getSpanId() != null
                     ? attrsBySpanId.getOrDefault(span.getSpanId(), Map.of())
                     : parseAttributes(span.getAttributes());
+            attrs = summaryAttributes(span.getOperationName(), attrs,
+                    span.getSpanId() == null ? List.of() : childrenByParent.getOrDefault(span.getSpanId(), List.of()), attrsBySpanId);
             String spanKind = TraceQueryService.classifySpanKind(span.getOperationName(), attrs);
             if (AUX_KINDS.contains(spanKind)) {
                 AuxModelCallVO call = buildAuxCall(span, spanKind, attrs, spanById, attrsBySpanId, childrenByParent);
@@ -435,7 +448,7 @@ public class AuxModelSummaryService {
     // ==================== Window Query API (GET /api/v1/ai/model-calls/summary) ====================
 
     /**
-     * Queries persisted spans within {@code [from, to]} for the authorized {@code readableSystems}
+     * Queries persisted spans within {@code [from, to)} for the authorized {@code readableSystems}
      * and returns a collected-calls summary separated strictly by model kind.
      */
     public AuxModelSummaryVO queryModelCallsSummary(List<String> readableSystems,
@@ -453,12 +466,11 @@ public class AuxModelSummaryService {
                     List.of(), List.of(), 0, false);
         }
 
-        List<SpanEntity> rawSpans = spanRepository.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(
+        List<SpanEntity> rawSpans = spanRepository.findModelAnalyticsSpans(
                 readableSystems, effectiveFrom, effectiveTo);
         boolean truncated = false;
-        if (rawSpans == null) {
-            rawSpans = List.of();
-        } else if (rawSpans.size() > MAX_SCANNED_SPANS) {
+        rawSpans = inWindow(rawSpans, effectiveFrom, effectiveTo);
+        if (rawSpans.size() > MAX_SCANNED_SPANS) {
             rawSpans = rawSpans.subList(0, MAX_SCANNED_SPANS);
             truncated = true;
         }
@@ -495,6 +507,8 @@ public class AuxModelSummaryService {
                     ? attrsById.getOrDefault(span.getSpanId(), Map.of())
                     : parseAttributes(span.getAttributes());
 
+            attrs = summaryAttributes(span.getOperationName(), attrs,
+                    span.getSpanId() == null ? List.of() : childrenByParent.getOrDefault(span.getSpanId(), List.of()), attrsById);
             String kind = TraceQueryService.classifySpanKind(span.getOperationName(), attrs);
             if (AUX_KINDS.contains(kind)) {
                 allCalls.add(buildAuxCall(span, kind, attrs, spanById, attrsById, childrenByParent));
@@ -538,6 +552,26 @@ public class AuxModelSummaryService {
     }
 
     // ==================== Call Extraction ====================
+
+    // A legacy RAG stage can identify a rerank request. Keep its original
+    // Trace classification and never treat retrieval duration as embedding time.
+    static Map<String, String> summaryAttributes(String operation, Map<String, String> attrs,
+            List<SpanEntity> children, Map<String, Map<String, String>> byId) {
+        if (!"RAG:rerank".equalsIgnoreCase(operation) || resolveAuxKind(attrs) != null) return attrs;
+        String model = trimOrNull(attrs.get("rag.reranker"));
+        Integer candidates = parseNonNegativeInt(attrs.get("rag.candidate_count"));
+        if (model == null || !model.matches("[a-zA-Z0-9._:/-]{1,128}") || candidates == null || candidates == 0) return attrs;
+        for (SpanEntity child : children) {
+            if (child.getSpanId() != null && KIND_RERANK.equals(resolveAuxKind(byId.get(child.getSpanId())))) return attrs;
+        }
+        Map<String, String> projected = new LinkedHashMap<>(attrs);
+        projected.put("ai.aux.kind", KIND_RERANK);
+        projected.put("ai.aux.model", model);
+        projected.put("ai.aux.candidate_count", candidates.toString());
+        Integer returned = parseNonNegativeInt(attrs.get("rag.rerank.count"));
+        if (returned != null) projected.put("ai.aux.result_count", returned.toString());
+        return projected;
+    }
 
     private AuxModelCallVO buildAuxCall(SpanEntity span,
                                         String kind,

@@ -1,0 +1,24 @@
+# T04 Counter-Evidence: AGT-020 (`WAITING_SOURCE`)
+
+- **Date**: 2026-12-25
+- **Metric**: `AGT-020` (Native Tool Execution Count)
+- **Status**: `WAITING_SOURCE` (per approved decision A2 — no production changes, no spoofing of `mobile-bank-jiuwen-java`, no synthetic tool metrics)
+- **Platform Contract Test (T03)**: `D:\cc\ai-observability\observability\backend\src\test\java\com\observability\metrics\CardIntentToolContractTest.java`
+
+## Static Counter-Evidence Summary
+
+| Evidence Item | Scope / Path | Verified Result |
+|---|---|---|
+| Native tool signal & SDK grep | `D:\GitHub\openJiuwen-mobile-bank-intent-core` (`*.java`) | Zero references to `bank.jiuwen.tool.execution.count`, `ai.tool.execution.total`, `gen_ai.tool.calls`, `bank.native-execution`, `Tool.class`, `ToolCard`, `LocalFunction`, `McpTool`, `RestfulApi`, `ToolExecutor`, `AbilityManager`, or `ReActAgent`. |
+| Domain HTTP repo grep | `D:\cc\bank-life-domains` (branch `codex/card-four-domains`, HEAD `59b8d6b`, `*.java` and `pom.xml`) | Zero references to `bank.jiuwen.tool`, `ai.tool.execution`, `gen_ai.tool.calls`, `bank.native-execution`, `ToolExecutor`, `LocalFunction`, `McpTool`, `RestfulApi`, `ToolCard`, `AbilityManager`, `ReActAgent`, `com.openjiuwen.core.foundation.tool`, or `com.openjiuwen.core.operator.tool_call`. Its `pom.xml` (L28, L42-L44) declares `com.openjiuwen:agent-core-java:0.1.18` solely for workflow/session APIs (`Workflow`, `NodeSessionApi`, `StreamMode`, etc.). |
+| LLM calls pass `tools=null` | `openJiuwen-mobile-bank-intent-core/openJiuwen-mobile-bank-common/src/main/java/com/mobileagent/common/util/LlmHelper.java` (L130-L133) | `invokeWithDefaultOptions` calls `model.invoke(messages, null, null, null, null, null, null, null, null, null)` — the `tools` parameter is unconditionally `null`. |
+| `*.tools.*` classes are plain HTTP clients (and one plain `Workflow`) | `D:\cc\bank-life-domains`: `life-card-rights/.../tools/{CardListClient,CardBenefitsClient}.java`, `life-local-deal/.../tools/{CouponClient,RecModelClient}.java` (plus `CheckUserCouponEligibilityWorkflow.java`, a plain `Workflow`), `life-marketing-activities/.../tools/ActQualificationClient.java`, `life-points-mall/.../tools/{CardToolsClient,ProductClient,UserCifClient}.java` | Every `*Client` class injects `com.banklife.common.http.LifeHttpClient` (wrapping `java.net.http.HttpClient`). `D:\cc\bank-life-domains\life-common\src\main\java\com\banklife\common\http\LifeHttpClient.java` (L319-L325) emits `ai.agent.dependency.duration` (`REL-015`, `dependency=http`, `ai.metric.kind=timer`), not a tool execution counter. |
+| Fat-jar contains unused SDK tool classes | `openJiuwen-mobile-bank-server/target/openJiuwen-mobile-bank-server-0.1.0-SNAPSHOT.jar` -> `BOOT-INF/lib/agent-core-java-0.1.18.jar` | Transitive dependency `com.openjiuwen:agent-core-java:0.1.18` (declared in root `pom.xml` L26, L41) packages `com/openjiuwen/core/foundation/tool/Tool.class`, `LocalFunction.class`, `McpTool.class`, `RestfulApi.class`, and `com/openjiuwen/core/operator/tool_call/ToolExecutor.class`, none of which are imported or invoked by the credit-card application. |
+| Platform owner gate rule | `ai-observability/observability/backend/src/main/java/com/observability/service/OtlpParserService.java` (L1586-L1600, L520-L522, L1692-L1697) | `requireNativeToolSource` requires `rawName == "bank.jiuwen.tool.execution.count"`, `profile == "openjiuwen-v1"`, `systemKey == "mobile-bank-jiuwen-java"`, `scopeName == "bank.native-execution"`, and an active registered `producer.id` mapped to that system. Submitting `bank.jiuwen.tool.execution.count` (or canonical `ai.agent.tool.execution.count`) with `system_key=credit-card-jiuwen-java` throws `NATIVE_TOOL_SOURCE_OWNER_REQUIRED` (recorded in `MetricRejectionLedger` as `TOOL_SOURCE_OWNER_REQUIRED`). |
+
+## Exact Conditions to Unblock `AGT-020` for Credit Card
+
+1. Either introduce real native tool execution via the openJiuwen tool runtime (instead of `tools=null` and plain HTTP workflow calls) with an upstream `executionId`-deduplicated terminal event (normal return or exception only — excluding waiting-confirmation and pre-execution cancel), OR obtain an approved governance decision defining a separate, explicit tool-call contract for the credit-card system.
+2. Extend and approve the platform owner/governance contract in `OtlpParserService.requireNativeToolSource` (or register an approved producer under the unified `ai.tool.execution.total` contract) for `credit-card-jiuwen-java` without spoofing `mobile-bank-jiuwen-java`.
+3. Keep plain HTTP dependency timing strictly under `ai.agent.dependency.duration` (`REL-015`).
+4. Verify terminal-only counting, duplicate rejection, and negative-case rejections against real credit-card runtime telemetry before changing `AGT-020` status for credit card.
