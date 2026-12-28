@@ -13,7 +13,7 @@ import { openTraceLogs } from '../../utils/nav';
 import { useOptionalAuth } from '../../security/AuthContext';
 import { hasPermissions } from '../../security/permissionModel';
 import ModelTokenSplit from '../ModelTokenSplit';
-import { TVD_KIND, TVD_KIND_GROUPS, ic, fmtD } from './tvdTokens';
+import { TVD_KIND_GROUPS, tvdKindKeys, tvdKindMeta, ic, fmtD } from './tvdTokens';
 import WaterfallView, { computeKindHidden, computeDimSets, computeSlowMarks, hoverCardModel, spanMatchesSearch } from './WaterfallView';
 import GraphRunView, { GRAPH_ZOOM_DEFAULT } from './GraphRunView';
 import InspectorPanel from './InspectorPanel';
@@ -212,7 +212,7 @@ export default function TraceDetailDrawer({
     setCurRound(0);
     setExpanded(new Set(tvd.spans.filter((sp) => sp.children.length > 0).map((sp) => sp.id)));
     setCollapseAll(false);
-    setKindFilter(new Set(Object.keys(TVD_KIND)));
+    setKindFilter(new Set(tvdKindKeys(tvd.difyWorkflow)));
     setQ('');
     setErrorOnly(false);
     setCriticalOnly(false);
@@ -443,7 +443,7 @@ export default function TraceDetailDrawer({
   // 行隐藏集合（对象筛选 + 业务步骤过滤；demo kind-hidden 逐行语义）
   const hiddenSet = useMemo(() => {
     if (!tvd) return new Set();
-    return computeKindHidden(tvd, kindFilter || new Set(Object.keys(TVD_KIND)), businessFilterOn);
+    return computeKindHidden(tvd, kindFilter || new Set(tvdKindKeys(tvd.difyWorkflow)), businessFilterOn);
   }, [tvd, kindFilter, businessFilterOn]);
 
   // 灰显分层（demo applyDim）：仅看错误=dim；关键路径/搜索=half
@@ -778,8 +778,9 @@ export default function TraceDetailDrawer({
     else onNavigate(traceList[navIdx + 1]);
   };
 
-  const enabledKinds = kindFilter || new Set(Object.keys(TVD_KIND));
-  const kindTotal = Object.keys(TVD_KIND).length;
+  const kindKeys = tvdKindKeys(tvd.difyWorkflow);
+  const enabledKinds = kindFilter || new Set(kindKeys);
+  const kindTotal = kindKeys.length;
   const enabledCount = [...enabledKinds].length;
 
   const hoverModel = hover ? hoverCardModel(hover.span, tvd) : null;
@@ -853,7 +854,7 @@ export default function TraceDetailDrawer({
         <div className="tvd-stats" id="tvd-stats" aria-label={phrase('Trace 核心指标')}>
           <span className="tvd-primary-fact" data-testid="tvd-stat-total">
             <span dangerouslySetInnerHTML={ic('clock')} />
-            <span className="tvd-pf-label">{phrase(tvd.difyWorkflow ? '工作流耗时'
+            <span className="tvd-pf-label">{phrase(tvd.difyWorkflow ? '全链路耗时'
               : trace.durationReason === 'BUSINESS_ENVELOPE' ? '业务网络时长' : 'E2E 总耗时')}</span>
             <b title={trace.durationReason || undefined}>{tvd.totalDurationMs == null ? phrase('不可用') : fmtD(tvd.totalDurationMs)}</b>
           </span>
@@ -981,14 +982,14 @@ export default function TraceDetailDrawer({
           </button>
           <div className="tvd-menu" id="tvd-object-menu" role="dialog" aria-label={phrase('对象筛选')} hidden={!objMenuOpen}>
             <div className="tvd-menu-batch">
-              <button type="button" id="tvd-obj-all" onClick={() => setKindFilter(new Set(Object.keys(TVD_KIND)))}>{phrase('全选')}</button>
+              <button type="button" id="tvd-obj-all" onClick={() => setKindFilter(new Set(kindKeys))}>{phrase('全选')}</button>
               <button type="button" id="tvd-obj-none" onClick={() => setKindFilter(new Set())}>{phrase('全不选')}</button>
             </div>
             <div id="tvd-object-groups">
               {TVD_KIND_GROUPS.map((g) => (
                 <div className="tvd-menu-section" key={g.title}>
                   <div className="tvd-menu-title"><span>{phrase(g.title)}</span></div>
-                  {g.kinds.map((kind) => (
+                  {g.kinds.filter(kind => kindKeys.includes(kind)).map((kind) => (
                     <label key={kind}>
                       <input
                         type="checkbox"
@@ -1000,7 +1001,7 @@ export default function TraceDetailDrawer({
                           setKindFilter(next);
                         }}
                       />
-                      <span>{phrase(TVD_KIND[kind].label)}</span>
+                      <span>{phrase(tvdKindMeta(kind).label)}</span>
                       <span className="tvd-menu-count">{tvd.kindCounts[kind] || 0}</span>
                     </label>
                   ))}

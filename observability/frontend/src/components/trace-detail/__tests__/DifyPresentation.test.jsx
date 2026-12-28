@@ -1,14 +1,15 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
+import { fetchGraphDefinition } from '../../../api/client';
 import { normalizeTraceDetail } from '../../../api/normalizers';
 import { setActiveLocale } from '../../../i18n/locale';
 import TraceTable from '../../TraceTable';
 import TraceDetailDrawer from '../TraceDetailDrawer';
-import { buildTvdTrace, graphDefinitionCacheKey } from '../tvdModel';
+import { buildTvdTrace, graphDefinitionCacheKey, layoutCollectedForest } from '../tvdModel';
 
 vi.mock('../../../api/client', () => ({
-  fetchGraphDefinition: vi.fn(() => Promise.reject(new Error('Definition sidecar unavailable'))),
+  fetchGraphDefinition: vi.fn(),
 }));
 
 afterEach(() => {
@@ -97,9 +98,44 @@ test('only a matching definition can supply labels and only exact native calls i
   expect(tvd.workflowNodeSpans.get(first).map(call => call.spanId)).toEqual(['attempt-1', 'attempt-2']);
 });
 
+test('retains technical operations and classifies them in both native span views', () => {
+  const trace = fixture();
+  const technical = [
+    ['Dify SQL SELECT', 'db'],
+    ['Dify Redis GET', 'cache'],
+    ['Dify HTTP POST', 'http'],
+    ['Dify task publish', 'queue'],
+    ['Dify task consume', 'queue'],
+    ['Dify server request', 'request'],
+    ['Dify internal operation', 'internal'],
+    ['arbitrary unrecognized operation', 'other'],
+  ];
+  for (const [index, [operationName]] of technical.entries()) {
+    const span = {
+      spanId: `tech-${index}`, parentSpanId: 'producer', systemKey: 'mall',
+      operationName, spanKind: 'OTHER', durationMs: 2,
+    };
+    trace.spanTree[0].children.push(span);
+    trace.collectedSpans.push(span);
+  }
+  const tvd = buildTvdTrace(trace);
+  const collected = layoutCollectedForest(trace.collectedSpans, tvd);
+  for (const [index, [operationName, type]] of technical.entries()) {
+    const id = `tech-${index}`;
+    expect(tvd.byId.get(id)).toMatchObject({ name: operationName, type, rawKind: 'OTHER' });
+    expect(collected.nodes.find(node => node.span.id === id).span).toMatchObject({ name: operationName, type });
+  }
+  expect(buildTvdTrace({ ...trace, difyWorkflow: false }).byId.get('tech-0').type).toBe('other');
+});
+
 test('presents localized labels, durations and statuses, and drills into the exact attempt', async () => {
   setActiveLocale('en-US');
   const trace = fixture();
+  fetchGraphDefinition.mockResolvedValue({
+    systemKey: 'mall', graphId: 'my-graph', contentHash: hash,
+    definitionJson: trace.graphDefinition,
+    nodeLabels: { [first]: 'HTTP Request 1', [second]: 'HTTP Request 2' },
+  });
   render(<TraceDetailDrawer visible trace={trace} onClose={vi.fn()} />);
   expect(screen.getByTestId('tvd-workflow-status')).toHaveTextContent('Source run status · Partial success');
   expect(screen.getByTestId('tvd-technical-status')).toHaveTextContent('ERROR');
@@ -110,7 +146,8 @@ test('presents localized labels, durations and statuses, and drills into the exa
   fireEvent.click(screen.getByTestId('tvd-tabgraph'));
   const firstItem = document.querySelector(`[data-nodeid="${first}"]`);
   const secondItem = document.querySelector(`[data-nodeid="${second}"]`);
-  expect(firstItem).toHaveAttribute('aria-label', expect.stringContaining('HTTP request'));
+  await waitFor(() => expect(firstItem).toHaveAttribute('aria-label', expect.stringContaining('HTTP request · 1')));
+  expect(fetchGraphDefinition).toHaveBeenCalledWith({ systemKey: 'mall', graphId: 'my-graph', contentHash: hash });
   expect(secondItem).toHaveAttribute('aria-label', expect.stringContaining('HTTP request · 2'));
   expect(secondItem.querySelector('.g-nsub')).toHaveAttribute('title', 'Duration not provided · Not provided');
   fireEvent.click(firstItem);

@@ -2,7 +2,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { difySourceStatus } from '../../utils/difyPresentation';
 import { phrase } from '../../i18n/phrases';
 import React, { useEffect, useRef, useState } from 'react';
-import { TVD_KIND, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
+import { tvdKindMeta, ic, fmtD, fmtTok, fmtInt } from './tvdTokens';
 import { selfDuration, IO_RAW_ENABLED, ioEmptyReason, pairContextTurns, isTraceOverviewSpan, wallClockWindow, parseRagIo, displayDuration, matchedBusinessRuns } from './tvdModel';
 import useObsDisplayOption from '../../hooks/useObsDisplayOption';
 import { getObsRedactUserData } from '../../lib/obsSettings';
@@ -80,7 +80,7 @@ export default function InspectorPanel({
   const wall = wallClockWindow(tvd, shown);
   const wallStart = wall ? formatCalendarDateTime(wall.startMs) : null;
   const wallEnd = wall ? formatCalendarDateTime(wall.endMs) : null;
-  const k = TVD_KIND[shown.type];
+  const k = tvdKindMeta(shown.type);
   const chip = statusChipOf(shown, tvd);
   const runs = shown.type === 'graph' || shown.id === tvd.workflowOwnerId ? matchedBusinessRuns(tvd, shown) : [];
   const hasSourceStatus = runs.length === 1 && ['succeeded', 'partial-succeeded'].includes(runs[0].sourceStatus);
@@ -539,7 +539,7 @@ function MetricsTab({ tvd, span, isOverview, childrenList }) {
   const selfMs = selfDuration(span, childrenList);
   const childSum = Math.max(0, span.d - selfMs);
   const total = Math.max(1, span.d);
-  const k = TVD_KIND[span.type];
+  const k = tvdKindMeta(span.type);
   const agg = isOverview ? overviewTokenTotals(tvd) : null;
   const tokIn = agg ? agg.totalIn : (span.tok?.[0] ?? null);
   const tokOut = agg ? agg.totalOut : (span.tok?.[1] ?? null);

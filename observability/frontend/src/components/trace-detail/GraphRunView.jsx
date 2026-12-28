@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { wrapObservedPath } from './observedLayout';
 import { CALL_WIDTH, packCalls, projectCalls } from './collectedLayout';
-import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
+import { TVD_KIND, tvdKindMeta, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
   graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
@@ -1119,7 +1119,7 @@ function canvasEndpointId(it) {
   return canvasNodeId(it) || it.span?.name;
 }
 
-const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'other'];
+const KIND_CHIP_ORDER = ['graph', 'node', 'layer', 'router', 'agent', 'llm', 'embedding', 'retrieval', 'mcp', 'tool', 'skill', 'guardrail', 'http', 'db', 'cache', 'queue', 'request', 'internal', 'other'];
 
 function presentKinds(kinds) {
   return KIND_CHIP_ORDER
@@ -1127,7 +1127,7 @@ function presentKinds(kinds) {
     .map((k) => {
       if (k === 'router') return [k, { label: phrase('路由'), c: '#b8860b' }];
       if (k === 'layer') return [k, { label: phrase('层路由'), c: '#2f54eb' }];
-      return [k, TVD_KIND[k] || { label: k, c: '#8c8c8c' }];
+      return [k, tvdKindMeta(k)];
     });
 }
 
@@ -1206,7 +1206,7 @@ function GraphCanvas({
   const nodeFill = (it) => {
     if (it.executed === false) return '#fafafa'; // 规格 `5.4 未执行态
     if (collectedMode && !it.span?.err) {
-      const kind = TVD_KIND[nodeKind(it)] || TVD_KIND.other;
+      const kind = tvdKindMeta(nodeKind(it));
       return 'rgba(' + kind.rgb + ',0.045)';
     }
     if (colorMode === 'status') return it.span && it.span.err ? '#fef2f2' : '#f0fdf4';
@@ -1426,7 +1426,7 @@ function GraphCanvas({
               ? { label: phrase('路由'), en: 'ROUTER', c: '#b8860b', ink: '#8a6508', rgb: '184,134,11' }
               : kindKey === 'layer'
                 ? { label: phrase('层路由'), en: 'LAYER', c: '#2f54eb', ink: '#2643bc', rgb: '47,84,235' }
-                : (TVD_KIND[kindKey] || TVD_KIND.other);
+                : tvdKindMeta(kindKey);
             const sp = it.span;
             const calls = nativeSpans?.get(canvasNodeId(it));
             const nativeIds = calls?.map(raw => raw.spanId);
@@ -1942,7 +1942,7 @@ function kindColor(it) {
   const key = nodeKind(it);
   if (key === 'router') return '#b8860b';
   if (key === 'layer') return '#2f54eb';
-  return (TVD_KIND[key] || TVD_KIND.other).c;
+  return tvdKindMeta(key).c;
 }
 
 /** SVG 文本像素级截断：CJK ≈ fontSize，拉丁 ≈ 0.6×fontSize（JetBrains Mono 实测近似）。 */

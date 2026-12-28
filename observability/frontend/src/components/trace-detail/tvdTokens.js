@@ -25,11 +25,27 @@ export const TVD_KIND = {
   other: { label: '类型未识别', en: 'OTHER', c: '#8c8c8c', rgb: '140,140,140', bar: '#9a9fab', ink: '#707070' },
 };
 
+const DIFY_TECHNICAL_KINDS = {
+  cache: { ...TVD_KIND.db, label: '缓存', en: 'CACHE' },
+  queue: { ...TVD_KIND.agent, label: '消息队列', en: 'MESSAGE_QUEUE' },
+  request: { ...TVD_KIND.http, label: '服务请求', en: 'SERVICE_REQUEST' },
+  internal: { ...TVD_KIND.other, label: '内部调用', en: 'INTERNAL' },
+};
+
+export function tvdKindMeta(type) {
+  return TVD_KIND[type] || DIFY_TECHNICAL_KINDS[type] || TVD_KIND.other;
+}
+
+export function tvdKindKeys(difyWorkflow) {
+  const base = Object.keys(TVD_KIND);
+  return difyWorkflow ? [...base, ...Object.keys(DIFY_TECHNICAL_KINDS)] : base;
+}
+
 /* 对象筛选菜单分组（demo renderObjectMenu 分组标题同源） */
 export const TVD_KIND_GROUPS = [
   { title: '编排', kinds: ['graph', 'node'] },
   { title: 'AI 调用', kinds: ['llm', 'embedding', 'rerank', 'recommendation', 'retrieval', 'skill'] },
-  { title: '外部与系统', kinds: ['mcp', 'tool', 'guardrail', 'agent', 'http', 'db', 'other'] },
+  { title: '外部与系统', kinds: ['mcp', 'tool', 'guardrail', 'agent', 'http', 'db', ...Object.keys(DIFY_TECHNICAL_KINDS), 'other'] },
 ];
 
 /* ── V25.9 SVG 图标集：16 viewBox · currentColor 描边（规格 §2.3 十枚） ── */

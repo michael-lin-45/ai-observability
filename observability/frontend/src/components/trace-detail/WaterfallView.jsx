@@ -1,7 +1,7 @@
 import { phrase } from '../../i18n/phrases';
 import { useI18n } from '../../i18n/I18nProvider';
 import React, { useMemo, useRef } from 'react';
-import { TVD_KIND, ic, fmtD, fmtSpanDuration, fmtTok } from './tvdTokens';
+import { tvdKindMeta, ic, fmtD, fmtSpanDuration, fmtTok } from './tvdTokens';
 import { barGeom, selfDuration, SLOW_MS, displayDuration, isChatHttpHat } from './tvdModel';
 
 /**
@@ -28,8 +28,9 @@ export function computeKindHidden(tvd, kindFilter, systemFilterOn) {
 
 export function spanMatchesSearch(span, query) {
   const needle = String(query || '').trim().toLowerCase();
+  const kind = tvdKindMeta(span.type);
   return [span.name, span.id, span.model, span.nodeId, span.operationName, span.attributes?.['node.type'],
-    span.attributes?.['node.execution_id'], phrase(TVD_KIND[span.type].label), TVD_KIND[span.type].en]
+    span.attributes?.['node.execution_id'], phrase(kind.label), kind.en]
     .some(value => value != null && String(value).toLowerCase().includes(needle));
 }
 
@@ -136,7 +137,7 @@ export default function WaterfallView({
         <div className="tvd-column-head time" role="columnheader">
           <div className="tvd-time-heading">
             <span>{phrase('时长分布')}</span>
-            <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.difyWorkflow ? phrase('工作流耗时') : tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
+            <span className="tvd-column-count" data-testid="tvd-waterfall-duration">{tvd.difyWorkflow ? phrase('全链路耗时') : tvd.durationReason === 'BUSINESS_ENVELOPE' ? phrase('业务网络时长') : 'E2E'} {tvd.totalDurationMs == null ? phrase("不可用") : fmtD(tvd.totalDurationMs)}</span>
           </div>
           <div className="tvd-axis" id="tvd-axis">
             {!timeScaleAvailable && <span className="tvd-column-count" data-testid="tvd-time-scale-unavailable">{phrase('无可信时间尺度')}</span>}
@@ -206,7 +207,7 @@ function ancestorsOpen(sp, byId, expanded) {
 }
 
 function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, selected, rank, agg, kindHidden, dim, half, loopExpanded, onToggle, onSelect, onHoverSpan, onToggleLoop }) {
-  const k = TVD_KIND[span.type];
+  const k = tvdKindMeta(span.type);
   const dShow = displayDuration(span, tvd);
   const geom = barGeom({ ...span, d: dShow }, total);
   const sel = selected;
@@ -255,7 +256,7 @@ function Row({ span, tvd, total, timeScaleAvailable, expanded, hasChildren, sele
 
 /** 结构列单元格（行与树宽测量探针共用；探针场景事件回调为空）。 */
 function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpanded, onToggleLoop, onToggle }) {
-  const k = TVD_KIND[span.type];
+  const k = tvdKindMeta(span.type);
   const isLoopRep = !!span.loopRep;
   const loopOpen = !!loopExpanded;
   const compactLlm = span.type === 'llm';
@@ -322,7 +323,7 @@ export function hoverCardModel(span, tvd) {
   const negative = displayDuration(span, tvd) < 0;
   const e2ePct = !negative && tvd.e2eFirstMs ? Math.round((span.d / tvd.e2eFirstMs) * 100) : null;
   return {
-    kind: TVD_KIND[span.type],
+    kind: tvdKindMeta(span.type),
     name: span.name,
     start: fmtD(span.s || 0),
     dur: span.durationMissing ? phrase('耗时未提供') : fmtD(displayDuration(span, tvd)),

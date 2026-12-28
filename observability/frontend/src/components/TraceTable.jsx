@@ -142,7 +142,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
             <th style={TH_STYLE}>User</th>
             <th style={TH_STYLE}>{category}</th>
             <th style={TH_STYLE}>{subject}</th>
-            <th style={TH_STYLE}>{phrase('耗时')}</th>
+            <th style={TH_STYLE}>{phrase(onlyWorkflows ? '全链路耗时' : '耗时')}</th>
             <th style={TH_STYLE} title={firstTiming}>{firstTiming}</th>
             <th style={TH_STYLE}>Token</th>
             <th style={TH_STYLE}>{phrase(onlyWorkflows ? '技术状态' : '状态')}</th>

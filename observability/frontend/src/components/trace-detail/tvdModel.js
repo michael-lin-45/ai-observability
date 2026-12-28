@@ -11,7 +11,7 @@
  * - IO 三层投影：脱敏（maskSensitiveText）→ 32768 截断（与 Agent 治理通道对齐）→ rawReserve 关闭（ioRawEnabled=false）。
  */
 import { maskSensitiveText, getSpanPresentation } from '../../utils/observabilityView';
-import { difyNodeLabel, difyWorkflowLabel, localizeDifyArchiveLabel } from '../../utils/difyPresentation';
+import { difyNodeLabel, difyTechnicalType, difyWorkflowLabel, localizeDifyArchiveLabel } from '../../utils/difyPresentation';
 import { TVD_KIND } from './tvdTokens';
 import { projectJiuwenMessage } from './jiuwenMessageValue';
 import { minimizeLayerCrossings, computeLayerYPositions } from './graphSmartLayout';
@@ -403,7 +403,8 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
     if (node.spanId != null) seen.add(node.spanId);
     const attributes = node.attributes && typeof node.attributes === 'object' ? node.attributes : {};
     const presentation = getSpanPresentation(node);
-    const type = toTvdType(node.spanKind, attributes, node.operationName);
+    const type = (ioOpts.difyWorkflow ? difyTechnicalType(node.operationName) : null)
+      || toTvdType(node.spanKind, attributes, node.operationName);
     const model = type === 'llm' ? llmModelName(attributes, node.operationName, node.agentName)
       : attributes['gen_ai.request.model'] || attributes['gen_ai.response.model'] || null;
     const resolvedParentId = parentId != null
@@ -1079,7 +1080,9 @@ export function layoutCollectedForest(spans, tvd) {
 export function collectedSpanRecord(raw, tvd) {
   if (!raw || !raw.spanId) return null;
   const attributes = raw.attributes || {};
-  const type = collectedKind(raw);
+  const type = tvd?.difyWorkflow
+    ? difyTechnicalType(raw.operationName) || toTvdType(raw.spanKind, attributes, raw.operationName)
+    : collectedKind(raw);
   const model = type === 'llm' ? llmModelName(attributes, raw.operationName, raw.agentName) : null;
   return {
     id: raw.spanId,
