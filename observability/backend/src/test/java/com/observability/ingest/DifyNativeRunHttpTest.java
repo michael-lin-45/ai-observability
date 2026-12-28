@@ -55,7 +55,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "spring.task.scheduling.enabled=false"})
 class DifyNativeRunHttpTest {
     private static final String SYSTEM = "m7-dify-native-test";
-    private static final String TENANT = "10000000-0000-0000-0000-000000000001";
+    private static final String TENANT = System.getProperty("dify.sample.tenant", "10000000-0000-0000-0000-000000000001");
     private static final String APP = "10000000-0000-0000-0000-000000000002";
     private static final String RELEASE = "10000000-0000-0000-0000-000000000003";
     private static final String NEXT_RELEASE = "10000000-0000-0000-0000-000000000004";
@@ -77,7 +77,12 @@ class DifyNativeRunHttpTest {
         registry.add("OBS_INGEST_WRITERS", () -> fingerprint(NATIVE) + ":" + SYSTEM + ":df-native,"
                 + fingerprint(GRAPH) + ":" + SYSTEM + ":df-agent");
         registry.add("obs.graph.writer-bindings", () -> SYSTEM + ":df-agent");
-        registry.add("obs.dify.native-source", () -> String.join(",", SYSTEM, TENANT, APP, RELEASE + "+" + NEXT_RELEASE, "fixture-a", "dify-native-export", "-", "-"));
+        String app = System.getProperty("dify.sample.app");
+        String release = System.getProperty("dify.sample.release");
+        registry.add("obs.dify.native-source", () -> String.join(",", SYSTEM, TENANT,
+                app == null ? APP : APP + "+" + APP + "+" + app,
+                RELEASE + "+" + NEXT_RELEASE + (release == null ? "" : "+" + release),
+                "fixture-a", "dify-native-export", "-", "-"));
         registry.add("OBS_BOOTSTRAP_ADMIN_USERNAME", () -> "dflink2-admin");
         registry.add("OBS_BOOTSTRAP_ADMIN_PASSWORD", () -> BOOT);
     }
@@ -216,6 +221,7 @@ class DifyNativeRunHttpTest {
 
         verifySharedSample();
         verifyOrdinarySamples();
+        verifyCapturedRun();
         publish("competing-graph", "definition-b", "competing-run", "succeeded", 1, rows);
         var ambiguous = detail(TRACE, 200);
         assertThat(ambiguous.path("businessRuns").size()).isZero();
@@ -260,6 +266,76 @@ class DifyNativeRunHttpTest {
         var old = post(RUNS + "/lookup", Map.of("systemKey", SYSTEM, "runId", "run-first"), GRAPH, 200).path("run");
         assertThat(old.path("difyWorkflowVersion").asText()).isEqualTo("version-first");
         assertThat(old.path("difySource")).isEqualTo(original.path("difySource"));
+    }
+
+    /** Optional restricted collector projection plus the matching authorised DB snapshot. */
+    private void verifyCapturedRun() throws Exception {
+        String file = System.getProperty("dify.sample.file");
+        if (file == null) return;
+        JsonNode sample = mapper.readTree(Path.of(file).toFile());
+        JsonNode scope = sample.path("scope");
+        assertThat(scope.path("tenant").asText()).isEqualTo(TENANT);
+        ObjectNode top = (ObjectNode) sample.path("top");
+        top.put("systemKey", SYSTEM);
+        var receipt = post("/api/v1/graph-topologies", top, GRAPH, 200);
+        var run = mapper.createObjectNode().put("systemKey", SYSTEM)
+                .put("graphId", top.path("graphId").asText()).put("runId", sample.path("run").asText())
+                .put("sourceStatus", sample.path("status").asText()).put("totalSteps", sample.path("steps").asInt())
+                .put("finishedAt", sample.path("finishedAt").asText())
+                .put("difyWorkflowVersion", scope.path("definition_version").asText())
+                .put("contentHash", receipt.path("contentHash").asText());
+        run.set("executions", sample.path("rows"));
+        run.putObject("difySource").put("tenant", TENANT).put("app", scope.path("app").asText())
+                .put("release", scope.path("release").asText());
+        post(RUNS, run, GRAPH, 200);
+        var resource = mapper.createObjectNode();
+        resource.putObject("resource").putArray("attributes").add(mapper.<JsonNode>valueToTree(attr("service.name", "dify-native-export")));
+        resource.set("scopeSpans", sample.path("spans"));
+        var request = Map.of("resourceSpans", List.of(resource));
+        post("/v1/traces", request, NATIVE, 200);
+        post("/v1/traces", request, NATIVE, 200);
+        String trace = sample.path("trace").asText();
+        var detail = detail(trace, 200);
+        var list = get("/api/v1/traces?systemKey=" + SYSTEM + "&traceId=" + trace, 200);
+        assertThat(list.at("/content/0/workflowStatus").asText()).isEqualTo(sample.path("status").asText());
+        assertThat(detail.at("/businessRuns/0/runId").asText()).isEqualTo(sample.path("run").asText());
+        assertThat(detail.path("collectedSpans").size()).isEqualTo(sample.path("spans").size());
+        long earliest = Long.MAX_VALUE, latest = Long.MIN_VALUE;
+        for (var group : sample.path("spans")) {
+            for (var raw : group.path("spans")) {
+                earliest = Math.min(earliest, raw.path("startTimeUnixNano").asLong() / 1_000_000);
+                latest = Math.max(latest, raw.path("endTimeUnixNano").asLong() / 1_000_000);
+            }
+        }
+        assertThat(detail.path("durationMs").asLong()).isPositive().isEqualTo(latest - earliest)
+                .isEqualTo(list.at("/content/0/durationMs").asLong());
+        if (sample.path("spans").findValuesAsText("key").contains("gen_ai.user.id")) {
+            assertThat(list.at("/content/0/userId").asText()).matches("[a-f0-9]{32}");
+        }
+        assertThat(detail.path("durationReason").asText()).isEqualTo("DIFY_TRACE_ENVELOPE");
+        for (var span : detail.path("collectedSpans")) {
+            assertThat(span.path("operationName").asText()).isNotBlank();
+            assertThat(span.path("durationMs").asLong()).isLessThanOrEqualTo(detail.path("durationMs").asLong());
+        }
+        assertThat(detail.toString()).doesNotContain("input.value", "output.value", "db.statement", "http.url");
+        String out = System.getProperty("dify.sample.output");
+        if (out != null) {
+            var dir = Path.of(out);
+            mapper.writeValue(dir.resolve("detail.json").toFile(), detail);
+            mapper.writeValue(dir.resolve("list.json").toFile(), list);
+            var process = new ProcessBuilder("node", "../frontend/test/dify-captured-run.mjs")
+                    .redirectErrorStream(true).redirectOutput(dir.resolve("browser.log").toFile());
+            process.environment().put("DIFY_TEST_VIEWER_PASSWORD", VIEWER);
+            process.environment().put("DIFY_TEST_URL", "http://127.0.0.1:" + port);
+            process.environment().put("DIFY_TEST_TRACE", trace);
+            process.environment().put("DIFY_TEST_OUTPUT", out);
+            var browser = process.start();
+            if (!browser.waitFor(120, java.util.concurrent.TimeUnit.SECONDS)) {
+                browser.destroyForcibly();
+                throw new AssertionError("browser timeout");
+            }
+            assertThat(browser.exitValue()).as("browser.log").isZero();
+        }
     }
 
     private void verifySharedSample() throws Exception {

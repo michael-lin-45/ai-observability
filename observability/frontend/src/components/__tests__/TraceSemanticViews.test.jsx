@@ -83,11 +83,12 @@ const graphTrace = {
 
 // ── TRC-VIS-007：11 种语义徽章与统一色板 ──
 
-test('SPAN_KIND_META defines all 11 semantic kinds with unified palette', () => {
+test('SPAN_KIND_META keeps the 14 shared semantic kinds independent of Dify technical filters', () => {
   const kinds = Object.keys(SPAN_KIND_META);
-  expect(kinds).toHaveLength(11);
+  expect(kinds).toHaveLength(14);
   expect(kinds).toEqual(expect.arrayContaining([
     'GRAPH_RUN', 'GRAPH_NODE', 'AGENT', 'GEN_AI', 'TOOL',
+    'EMBEDDING', 'RERANK', 'RECOMMENDATION',
     'RAG', 'MCP', 'SKILL', 'HTTP', 'DB', 'OTHER',
   ]));
   for (const kind of kinds) {
