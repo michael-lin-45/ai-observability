@@ -34,6 +34,18 @@ class InsightActivityPersistenceTest {
     @Autowired SessionFactEventRepository facts;
 
     @Test
+    void distinguishesFallbackFromChatAndUsesLatestTerminalResult() {
+        var first = new com.observability.model.BusinessEvent();
+        first.setSessionId("s"); first.setTurnId("t"); first.setResult("fallback");
+        var next = new com.observability.model.BusinessEvent();
+        next.setSessionId("s"); next.setTurnId("t"); next.setResult("chitchat");
+        assertThat(InsightActivity.fallbackAnswers(List.of(first))).isEqualTo(1L);
+        assertThat(InsightActivity.fallbackAnswers(List.of(first, next))).isZero();
+        next.setResult("fallback_or_chitchat");
+        assertThat(InsightActivity.fallbackAnswers(List.of(next))).isNull();
+    }
+
+    @Test
     void modelEndpointsUseTheSameClosedWindowAndScopeForFullSessionIdentityAndCalls() {
         insertSession("visible", "a", "reused", 100, 5);
         insertSession("visible", "b", "reused", 105, 5);
@@ -42,7 +54,7 @@ class InsightActivityPersistenceTest {
         insertTurn("visible", "a", "reused", 50, "answer");
         insertTurn("visible", "b", "reused", -1, "late");
         insertTurn("private", "a", "reused", 25, "private");
-        insertSpan("visible", "a", "RAG:retrieve", 100, 82, "OK");
+        insertSpan("visible", "a", "RAG:retrieve", 100, 82, "UNSET", "RAG", "{\"rag.outcome\":\"hit\"}");
         insertSpan("visible", "b", "tool.run_balance_workflow", 98, 115, "ERROR");
         insertSpan("private", "c", "RAG:retrieve", 101, 5, "ERROR");
         insertSpan("visible", "d", "RAG:retrieve", 0, 10, "ERROR");

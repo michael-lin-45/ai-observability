@@ -685,6 +685,8 @@ test('独立配对样本仅进入配对面板，保持通用模型选择并区�
   expect(within(topSelector).getAllByRole('option').map(option => option.value)).toEqual(['', 'qwen3-14b']);
   const summary = screen.getByTestId('insight-perf-dimension-summary');
   expect(summary).toHaveTextContent('13');
+  expect(summary.querySelectorAll('dt')).toHaveLength(3);
+  expect(summary).not.toHaveTextContent('Token');
   const panel = screen.getByTestId('perf-latency-panels');
   const timing = within(panel);
   const first = timing.getByRole('row', { name: /system-a\/provider\/timing-only/ });
@@ -701,6 +703,8 @@ test('独立配对样本仅进入配对面板，保持通用模型选择并区�
   expect(timing.queryByText('system-a/provider/timing-only')).not.toBeInTheDocument();
   expect(timing.getByText('所选时段暂无可配对的流式样本')).toBeInTheDocument();
   expect(summary).toHaveTextContent('13');
+  expect(summary.querySelectorAll('dt')).toHaveLength(3);
+  expect(summary).not.toHaveTextContent('Token');
 });
 
 test.each([

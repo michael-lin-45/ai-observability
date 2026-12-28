@@ -312,6 +312,57 @@ function SatisfactionTab({ active = true } = {}) {
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出，
             三个分区各自的卡头由 antd Card（min-height 44px）换成 `Panel`（9px 内距）。 */}
         <div className="ix-stack">
+          <Panel title={diagnostics ? "回答级反馈（受治理指标 · 与页头同窗）" : "回答反馈与转人工"}
+            extra={<span className="ix-period-tag">{phrase('回答反馈 · 与页头同窗')}</span>}>
+            <div className="ix-stack ix-stack--tight">
+              {allStale && !error && <Alert
+                data-testid="satisfaction-stale-banner" type="warning" showIcon
+                message={phrase('回答反馈与转人工仅有历史观测')}
+                description={diagnostics ? phrase('下列数字不是当前时刻的反馈情况，不得据此判定用户满意度趋势。') : undefined}
+              />}
+              <div data-testid="satisfaction-kpis" className="ix-kpis ix-kpis--4col">
+                {displayKpis.map((kpi) => (
+                  <InsightSliceKpiCard
+                    key={kpi.metricId}
+                    testIdPrefix="satisfaction-kpi"
+                    spec={kpi}
+                    row={kpi.row}
+                    valueNote={kpi.valueNote}
+                    loading={pending}
+                  />
+                ))}
+                <div className="ix-kpi" data-testid="satisfaction-fallback" style={{ '--ix-accent': '#7754bc' }}>
+                  <div className="ix-kpi__top"><span className="ix-kpi__label">{phrase('兜底回答次数')}</span></div>
+                  <div className="ix-kpi__value">{!pending && Number.isFinite(slice?.observations?.fallbackAnswers)
+                    ? slice.observations.fallbackAnswers.toLocaleString() : '—'}</div>
+                  <div className="ix-chart-note">{phrase('按终态回答计数，不含闲聊')}</div>
+                </div>
+              </div>
+
+              {/* ★ 反馈 0 与无评分分开：逐项写清「这个缺口是哪一种」。
+                  同类说明已合并成一行（见 groupedZeroNotes），`data-count` 仍报原始条数。 */}
+              {diagnostics && zeroNotes.length > 0 && (
+                <div
+                  data-testid="satisfaction-zero-notes"
+                  data-count={zeroNotes.length}
+                  className="ix-notes"
+                >
+                  {groupedZeroNotes.map((group) => (
+                    <div className="ix-note" key={group.text}>
+                      <span className="ix-note__ids">{group.ids.join(' / ')}</span>
+                      {phrase('：')}{group.text}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {diagnostics && coverageCaveat && (
+                <div data-testid="satisfaction-coverage-caveat" className="ix-banner">
+                  {coverageCaveat}
+                </div>
+              )}
+            </div>
+          </Panel>
           {/* ── ① 会话级评价（另一来源 · 固定 7 天 · 与回答级反馈使用独立分母）
                 2026-12-13：主人裁决恢复显示（曾于 2026-12-10 隐藏，见 SHOW_SESSION_RATING 注释）。 ── */}
           <div
@@ -381,53 +432,6 @@ function SatisfactionTab({ active = true } = {}) {
             </div>
           </Panel>
           </div>
-
-          {/* ── ② 回答级反馈（受治理 · 当窗） ── */}
-          <Panel title={diagnostics ? "回答级反馈（受治理指标 · 与页头同窗）" : "回答反馈与转人工"}
-            extra={<span className="ix-period-tag">{phrase('回答反馈 · 与页头同窗')}</span>}>
-            <div className="ix-stack ix-stack--tight">
-              {allStale && !error && <Alert
-                data-testid="satisfaction-stale-banner" type="warning" showIcon
-                message={phrase('回答反馈与转人工仅有历史观测')}
-                description={diagnostics ? phrase('下列数字不是当前时刻的反馈情况，不得据此判定用户满意度趋势。') : undefined}
-              />}
-              <div data-testid="satisfaction-kpis" className="ix-kpis">
-                {displayKpis.map((kpi) => (
-                  <InsightSliceKpiCard
-                    key={kpi.metricId}
-                    testIdPrefix="satisfaction-kpi"
-                    spec={kpi}
-                    row={kpi.row}
-                    valueNote={kpi.valueNote}
-                    loading={pending}
-                  />
-                ))}
-              </div>
-
-              {/* ★ 反馈 0 与无评分分开：逐项写清「这个缺口是哪一种」。
-                  同类说明已合并成一行（见 groupedZeroNotes），`data-count` 仍报原始条数。 */}
-              {diagnostics && zeroNotes.length > 0 && (
-                <div
-                  data-testid="satisfaction-zero-notes"
-                  data-count={zeroNotes.length}
-                  className="ix-notes"
-                >
-                  {groupedZeroNotes.map((group) => (
-                    <div className="ix-note" key={group.text}>
-                      <span className="ix-note__ids">{group.ids.join(' / ')}</span>
-                      {phrase('：')}{group.text}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {diagnostics && coverageCaveat && (
-                <div data-testid="satisfaction-coverage-caveat" className="ix-banner">
-                  {coverageCaveat}
-                </div>
-              )}
-            </div>
-          </Panel>
 
           {/* ── ③ 低评价会话（脱敏 · 可回放） ── */}
           {showSessionContent && (diagnostics || sessionState.data?.lowScoreSessions?.length > 0) && <Panel title="低评价会话（需关注）">

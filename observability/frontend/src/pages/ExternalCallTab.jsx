@@ -112,8 +112,8 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
     [metrics]
   );
 
-  // 服务入口请求/服务异常报错率/模型异常报错率已统一归入「Agent 性能」全链路运行概览；外部调用默认聚焦调用明细与 RAG 链路
-  const displayedKpis = diagnostics ? kpis : [];
+  // 服务指标与逐次调用统计分行展示，避免混用分母。
+  const displayedKpis = diagnostics ? kpis : kpis.slice(0, 3);
   const calls = slice?.observations?.calls;
   const records = Array.isArray(calls) ? calls : [];
   const recorded = records.filter(row => row.outcomes > 0);
@@ -197,13 +197,13 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
             不再逐块手写 `marginBottom: 16` —— 漏一处就会出现「有的挤、有的空」。 */}
         <div className="ix-stack">
           {/* ── ② 关键量：逐项标量纲，不拼同一分母 ── */}
-          {!diagnostics && records.length > 0 && <section data-testid="external-call-overview">
+          {!diagnostics && (records.length > 0 || displayedKpis.length > 0) && <section data-testid="external-call-overview">
             <h3 className="ix-perf-overview-title">{phrase('外部调用概览')}</h3>
-            <InsightOverviewCards entries={[
+            {records.length > 0 && <InsightOverviewCards entries={[
               ['累计调用次数', sum(records, 'calls'), '#3975b7'],
               ['已记录成功次数', sum(recorded, 'succeeded'), '#16877f'],
               ['已记录失败次数', sum(recorded, 'failed'), '#d97706'],
-            ]} />
+            ]} />}
           </section>}
           {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis ix-kpis--compact ix-kpis--3col">
             {displayedKpis.map((kpi) => (
@@ -212,6 +212,7 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
                 testIdPrefix="external-kpi"
                 spec={kpi}
                 row={kpi.row}
+                valueNote={kpi.row?.queryStatus === 'STALE' ? phrase('历史参考') : null}
                 loading={pending}
               />
             ))}
@@ -226,7 +227,7 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
               <p className="ix-chart-note">{phrase('暂未取得调用明细。')}</p>
             </Panel>}
           {/* ── ③ 分来源明细：外部服务 / RAG 链路 / 检索质量各自成组 ── */}
-          {groups.filter(group => diagnostics || (group.key === 'service' && group.rows.some(row => row.hasValue))).map((group) => (
+          {groups.filter(() => diagnostics).map((group) => (
             <details key={group.key} className="ix-card ix-detail-disclosure" open={diagnostics || undefined}>
               <summary>{phrase(group.title)}{!diagnostics && ` · ${phrase('指标明细')}`}</summary>
               <div className="ix-stack ix-stack--tight">

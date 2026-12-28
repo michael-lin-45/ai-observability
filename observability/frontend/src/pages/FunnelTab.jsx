@@ -4,14 +4,14 @@ import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { InsightTrafficEvidence } from '../components/InsightEvidencePanels';
-import { InsightDemoReceipts, InsightIncompleteReplies, InsightSessionCohort, InsightWealthPurchaseFunnel } from '../components/InsightDataPanels';
+import { InsightDemoReceipts, InsightSessionCohort, InsightWealthPurchaseFunnel } from '../components/InsightDataPanels';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useInsightCatalogRows from '../hooks/useInsightCatalogRows';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
 import InsightSliceReadiness from '../components/InsightSliceReadiness';
 import InsightReferenceSection from '../components/InsightReferenceSection';
 import InsightSliceTable, { SLICE_COMMON_COLUMNS, sliceColumns } from '../components/InsightSliceTable';
-import { InsightWaitingCard } from '../components/InsightSliceCard';
+import { InsightSliceKpiCard, InsightWaitingCard } from '../components/InsightSliceCard';
 import { Panel } from '../components/insightPresentation';
 import useObsDisplayOption from '../hooks/useObsDisplayOption';
 import { useI18n } from '../i18n/I18nProvider';
@@ -37,7 +37,6 @@ import { phrase } from '../i18n/phrases';
  * ★ 另两条不得违反的呈现纪律：
  *   - `BUS-020`（外部真实办结）目录状态是 `WAITING_EXTERNAL` ⇒ **不得**用会话 `completed`
  *     冒充交易办结，也不得把它画进任何「转化成功」的位置；
- *   - 未达回复画像来自同一批进入会话，以时段内实际记录的最后一轮分类。
  */
 function FunnelTab({ active = true } = {}) {
   useI18n();
@@ -101,7 +100,7 @@ function FunnelTab({ active = true } = {}) {
   const lineage = useMemo(() => {
     const order = STAGE_ORDER.map((id) => metrics.find((row) => row.metricId === id)).filter(Boolean);
     const rest = metrics.filter((row) => !STAGE_ORDER.includes(row.metricId));
-    return [...order, ...rest];
+    return [...order, ...rest].filter(row => !['USG-014', 'USG-015'].includes(row.metricId));
   }, [metrics]);
 
   const settleRow = rowsById.get('BUS-020') || null;
@@ -113,8 +112,7 @@ function FunnelTab({ active = true } = {}) {
   const cohortAvailable = Array.isArray(activity?.cohort);
   const hasCohort = cohortAvailable && activity.cohort.some(row => row.entered > 0);
   const hasLineage = lineage.some(row => row.hasValue);
-  const missingReplyProfile = !activity?.incompleteReplies && (!cohortAvailable || hasCohort);
-  const diagnosticGaps = Number(!cohortAvailable) + Number(missingReplyProfile) + Number(!hasSettlements);
+  const diagnosticGaps = Number(!cohortAvailable) + Number(!hasSettlements);
 
   return (
     <div
@@ -174,6 +172,17 @@ function FunnelTab({ active = true } = {}) {
       <Spin spinning={pending}>
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
+          {hasLineage && <section data-testid="business-overview">
+            <h3 className="ix-perf-overview-title">{phrase('业务环节指标')}</h3>
+            <div className="ix-kpis ix-kpis--compact ix-kpis--4col">
+              {lineage.filter(row => row.hasValue).map((row, index) => (
+                <InsightSliceKpiCard key={row.metricId} testIdPrefix="business-kpi" loading={pending} row={row}
+                  valueNote={row.queryStatus === 'STALE' ? phrase('历史参考') : null}
+                  spec={{ metricId: row.metricId, label: row.displayName, kindLabel: row.unit || '',
+                    bg: ['#f0f5ff', '#f6ffed', '#fff7e6', '#f9f0ff'][index % 4] }} />
+              ))}
+            </div>
+          </section>}
           {/* ── ② 业务环节线索：并列呈现，不首尾相接（口径不同即不得拼漏斗） ── */}
           {/* ★ 卡头只留**名字**（「业务环节线索」）；原卡头括号里的「各环节独立口径，并列不入同一分母」
               与表格下方的禁令同属「口径规矩」，下沉到卡体内的说明行 —— 标题与限定条件不再同处一行。 */}
@@ -188,14 +197,13 @@ function FunnelTab({ active = true } = {}) {
                 : phrase('暂未取得会话进展数据。')}</p>
             </Panel>
           )}
-          <InsightIncompleteReplies profile={activity?.incompleteReplies} />
           <div className="ix-report-grid">
             <InsightDemoReceipts rows={activity?.demoReceipts} />
             {hasSettlements && <Panel title="外部业务办结" dense>
               <InsightSliceTable testId="funnel-external-settlements" rows={[settleRow]} columns={SLICE_COMMON_COLUMNS} />
             </Panel>}
           </div>
-          {(diagnostics || hasLineage) && <Panel title="业务环节指标" dense
+          {diagnostics && <Panel title="业务环节指标" dense
             extra={<span className="ix-chart-note">{phrase('默认收拢，展开查看逐环节明细')}</span>}>
             <details className="ix-business-details" open={diagnostics}>
               <summary>{phrase('展开业务环节明细表')}</summary>
@@ -226,7 +234,7 @@ function FunnelTab({ active = true } = {}) {
             </details>
           </Panel>}
 
-          {/* ── ③ 需要合同才能给的三块：显式等待，不画替代图 ── */}
+          {/* ── ③ 需要合同才能给的环节：显式等待，不画替代图 ── */}
           {diagnostics && diagnosticGaps > 0 && <div
             data-testid="funnel-contract-gaps"
             data-count={diagnosticGaps}
@@ -250,11 +258,6 @@ function FunnelTab({ active = true } = {}) {
                   : '目录中未找到 BUS-020，无法确认其状态。'
               }
               guidance="外部真实办结以外部系统回传为准；会话 completed 不冒充交易办结。"
-            />}
-            {missingReplyProfile && <InsightWaitingCard
-              testId="funnel-churn-waiting"
-              title="未完成回复的会话"
-              reason="所选时段暂无同一批进入会话的完整分布。"
             />}
           </div>}
 

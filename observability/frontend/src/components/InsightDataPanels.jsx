@@ -619,7 +619,7 @@ export function InsightSessionCohort({ cohort, periodLabel }) {
   });
   const detailsTitle = phrase('会话进展明细');
   const columns = [
-    funnelStageColumn(selectedStage, setSelectedStage), numeric('会话数', 'count'),
+    { title: '环节', dataIndex: 'name', render: name => <span>{phrase(name)}</span> }, numeric('会话数', 'count'),
     { title: '占进入会话', dataIndex: 'rate', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
     { title: '分步流失率', dataIndex: 'drop', align: 'right', render: value => formatMetricValue(value, undefined, '%') },
   ];

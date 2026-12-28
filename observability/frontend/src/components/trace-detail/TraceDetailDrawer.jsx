@@ -335,7 +335,7 @@ export default function TraceDetailDrawer({
         });
     });
     return undefined;
-  }, [visible, tvd?.traceId, missingDefSignature]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, tvd?.traceId, missingDefSignature, fetchedGraphDefs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const collectedIndex = useMemo(() => {
     const map = new Map();

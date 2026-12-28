@@ -419,6 +419,18 @@ function mockAllDefinitions() {
 }
 
 describe('Package G — Dynamic on-demand subgraph UI (G05/G07/G09/G10)', () => {
+  test('switching traces with identical graph hashes reloads the cleared definitions', async () => {
+    mockAllDefinitions();
+    const drawer = id => <TraceDetailDrawer visible trace={buildMultiRunDynamicTrace(id)} onClose={() => {}} />;
+    const { rerender } = render(drawer('first-run'));
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-hash', G_HASH_ROOT));
+    rerender(drawer('next-run'));
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+    await waitFor(() => expect(fetchGraphDefinitionMock).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-hash', G_HASH_ROOT));
+  });
+
   test('G05: fetches deduplicated per-run definitions, renders 子流程 ×2 selector with keyboard nav, and drills through grandchild breadcrumbs', async () => {
     mockAllDefinitions();
     render(<TraceDetailDrawer visible trace={buildMultiRunDynamicTrace()} onClose={() => {}} />);

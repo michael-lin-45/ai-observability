@@ -1287,7 +1287,7 @@
 .ix-latency-bar meter::-moz-meter-bar { background: var(--ix-latency-color); }
 .ix-perf-p95 { color: #67449a; }
 .ix-perf-overview-title { margin: 0 0 8px; color: #394d65; font-size: 13px; font-weight: 650; }
-.ix-perf-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 10px; margin: 0 0 13px; }
+.ix-perf-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 20px; margin: 12px 0 18px; }
 .ix-perf-summary > div { background: #eef4ff; border-radius: 7px; padding: 9px 12px; text-align: center; }
 .ix-perf-summary > div:nth-child(2) { background: #f3fae9; }
 .ix-perf-summary > div:nth-child(3) { background: #fff1ee; }
@@ -1745,3 +1745,12 @@
 .ix-token-charts[aria-busy=true] > .ix-card { min-height:340px; }
 .ix-token-charts[aria-busy=true] .ix-card__body { visibility:hidden; }
 .ix-token-charts[aria-busy=true] > .ix-card { background:linear-gradient(110deg,#fff,#f6f9fc,#fff); }
+
+.ix-console .ix-kpis--4col { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.ix-console .ix-kpis--4col > .ix-kpi { min-width: 0; }
+@media (max-width: 1100px) {
+  .ix-console .ix-kpis--4col { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 580px) {
+  .ix-console .ix-kpis--4col { grid-template-columns: 1fr; }
+}

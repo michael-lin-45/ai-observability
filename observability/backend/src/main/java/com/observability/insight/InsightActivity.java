@@ -81,6 +81,15 @@ final class InsightActivity {
         }
         if (events != null) {
             try {
+                var turns = events.insightTurnResults(systems, window.from(), window.to(), PageRequest.of(0, READ_LIMIT + 1));
+                if (turns.size() <= READ_LIMIT) {
+                    Long fallback = fallbackAnswers(turns);
+                    if (fallback != null) section(output, "satisfaction").put("fallbackAnswers", fallback);
+                }
+            } catch (RuntimeException failure) {
+                LOG.warn("Insight turn result query failed", failure);
+            }
+            try {
                 List<PageTraffic> traffic = events.insightPageViews(systems, window.from(), window.to()).stream()
                         .map(row -> new PageTraffic((String) row[0], (String) row[1], count(row[2]),
                                 count(row[3]) == 0 ? null : count(row[3])))
@@ -316,6 +325,23 @@ final class InsightActivity {
         return groups.entrySet().stream().map(entry -> entry.getValue().summarize(entry.getKey())).toList();
     }
 
+    // BUS-002 also includes chitchat. Only use distinguishable terminal outcomes here.
+    static Long fallbackAnswers(List<BusinessEvent> turns) {
+        record Turn(String system, String producer, String session, String turn) {}
+        Map<Turn, String> latest = new LinkedHashMap<>();
+        for (BusinessEvent event : turns) {
+            if (event.getResult() == null || event.getTurnId() == null || event.getTurnId().isBlank()
+                    || event.getSessionId() == null || event.getSessionId().isBlank()) continue;
+            String result = event.getResult().strip().toLowerCase(Locale.ROOT);
+            switch (result) {
+                case "normal", "completed", "fallback", "chitchat", "fallback_or_chitchat" ->
+                    latest.put(new Turn(event.getSystemKey(), event.getProducer(), event.getSessionId(), event.getTurnId()), result);
+            }
+        }
+        if (latest.isEmpty() || latest.containsValue("fallback_or_chitchat")) return null;
+        return latest.values().stream().filter("fallback"::equals).count();
+    }
+
     private static Map<String, Object> section(Map<String, Object> output, String key) {
         Map<String, Object> result = new LinkedHashMap<>();
         if (output.get(key) instanceof Map<?, ?> existing) {
@@ -335,14 +361,17 @@ final class InsightActivity {
             if (kind == null) continue;
             Measurements values = groups.computeIfAbsent(new Identity(span.getSystemKey(), kind, name), ignored -> new Measurements());
             values.calls++;
-            if ("ERROR".equalsIgnoreCase(span.getStatusCode())) {
+            String outcome = "RAG".equals(kind) ? attrs.path("rag.outcome").asText("").toLowerCase(Locale.ROOT) : "";
+            // Empty retrieval is a completed request. Relevance is a separate measure.
+            if ("ERROR".equalsIgnoreCase(span.getStatusCode()) || "error".equals(outcome)) {
                 values.failed++;
                 String trace = span.getTraceId();
                 if (values.failedTraces.size() < FAILED_TRACE_LIMIT && trace != null && trace.matches("[a-f0-9]{32}")) {
                     values.failedTraces.add(trace);
                 }
             }
-            if ("OK".equalsIgnoreCase(span.getStatusCode())) values.succeeded++;
+            else if ("OK".equalsIgnoreCase(span.getStatusCode()) || "hit".equals(outcome)
+                    || "empty".equals(outcome) || "below_threshold".equals(outcome)) values.succeeded++;
             Long duration = span.getDurationMs();
             if (duration != null && duration >= 0 && span.getClockSkewReason() == null) values.durations.add(duration);
         }

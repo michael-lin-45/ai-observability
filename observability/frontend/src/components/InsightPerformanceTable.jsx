@@ -10,7 +10,6 @@ export function InsightPerformanceSummary({ kpis }) {
   const items = [
     ['模型调用', kpis.totalCalls], ['平均耗时', kpis.avgLatency, ' ms'],
     ['错误率', kpis.errorRate, '%', '调用结果记录不足'],
-    ['总 Token 用量', kpis.totalTokens, undefined, 'Token 样本覆盖不足'],
   ];
   return <dl className="ix-perf-summary" data-testid="insight-perf-dimension-summary">
     {items.map(([label, value, unit, missing]) => <div key={label}>

@@ -306,7 +306,7 @@ function AgentPerfTab({ active = true, selectedDimension, selectedModelFilter, o
                 {phrase('重试')}
               </Button>}
             /> : (!diagnostics || performance.rows.length > 0) &&
-              <InsightPerformanceTable response={visiblePerformance} dimension={dimension} hideTokens={!isAgent} />}
+              <InsightPerformanceTable response={visiblePerformance} dimension={dimension} hideTokens />}
             {diagnostics && (
             <div className="ix-stack ix-stack--tight">
               <div className="ix-note">
