@@ -19,6 +19,8 @@ public class GraphTopologyIngestService {
     private final SystemDirectory directory;
     private final ObjectMapper objectMapper;
     private final IngestMutationCoordinator coordinator;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DifyNativeAdmission difyNativeAdmission;
 
     public GraphTopologyIngestService(GraphTopologyRepository repository,
                                       SystemDirectory directory,
@@ -77,6 +79,11 @@ public class GraphTopologyIngestService {
 
     private Result publishLocked(String systemKey, String graphId, String source, String difyWorkflowVersion,
                                  JsonNode definition, String hash, String types) {
+        var manifest = difyNativeAdmission == null ? null : difyNativeAdmission.manifestAccess(systemKey);
+        if (manifest != null && (!"workflow_snapshot".equals(source)
+                || !manifest.allowsGraph(difyWorkflowVersion, graphId, true))) {
+            throw new GraphIngestRejected(403, "DIFY_SOURCE_DOMAIN_DENIED");
+        }
         GraphTopology existing = repository.findBySystemKeyAndGraphIdAndContentHash(systemKey, graphId, hash)
                 .orElse(null);
         if (existing == null) {

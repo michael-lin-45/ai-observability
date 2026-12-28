@@ -58,7 +58,12 @@ public class DifyNativeRunResolver {
 
     boolean nativeTrace(List<SpanEntity> spans) {
         return spans.stream().anyMatch(s -> s.getDifyNativeRegistration() != null
+                || admission.manifestManaged(s.getSystemKey())
                 || admission.configuredResource(s.getSystemKey(), s.getServiceName()));
+    }
+
+    boolean manifestManaged(String systemKey) {
+        return admission.manifestManaged(systemKey);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -68,6 +73,7 @@ public class DifyNativeRunResolver {
         String system = first.getSystemKey();
         String registration = first.getDifyNativeRegistration();
         if (!admission.current(system, registration)) return Optional.empty();
+        var manifest = admission.manifestAccess(system);
         DifySourceDomain domain = null;
 
         var byId = new HashMap<String, SpanEntity>();
@@ -87,7 +93,7 @@ public class DifyNativeRunResolver {
             boolean hasWorkflow = DifyNativeAdmission.ROOT_FIELDS.stream().anyMatch(attrs::has);
             if (hasWorkflow) {
                 DifySourceDomain candidateDomain = rootDomain(attrs);
-                if (!admission.allowsDomain(candidateDomain)
+                if (!(manifest == null ? admission.allowsDomain(candidateDomain) : manifest.allowsDomain(candidateDomain))
                         || (domain != null && !domain.equals(candidateDomain))) return Optional.empty();
                 domain = candidateDomain;
                 if (admission.workflowOperation(span.getOperationName())) {
@@ -160,6 +166,8 @@ public class DifyNativeRunResolver {
             if (answer != null) return Optional.empty();
             answer = new Link(candidate, List.copyOf(rows), workflow.getSpanId(), Map.copyOf(nodes));
         }
+        if (answer != null && manifest != null && !manifest.allowsPublication(domain,
+                answer.binding().getDifyWorkflowVersion(), answer.binding().getGraphId(), false)) return Optional.empty();
         return Optional.ofNullable(answer);
     }
 

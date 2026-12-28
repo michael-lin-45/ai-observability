@@ -73,7 +73,8 @@ public class GraphRunIngestService {
         requireSafeIdentities(null, runId, null);
         return coordinator.execute("run", systemKey, runId, () -> {
             IngestSystemGuard.requireAllowed(principal, systemKey, directory);
-            return bindings.findBySystemKeyAndRunId(systemKey, runId).map(binding -> {
+            return bindings.findBySystemKeyAndRunId(systemKey, runId)
+                    .filter(binding -> visibleInManifest(systemKey, binding)).map(binding -> {
                 var rows = executions.findBySystemKeyAndRunIdOrderByStepIndexAsc(systemKey, runId).stream()
                         .map(row -> new ExecutionInput(row.getExecutionId(), row.getNodeId(),
                                 row.getPredecessorNodeId(), row.getStepIndex())).toList();
@@ -82,6 +83,12 @@ public class GraphRunIngestService {
                         rows, binding.getSourceStatus(), binding.sourceDomain());
             });
         });
+    }
+
+    private boolean visibleInManifest(String systemKey, GraphRunBinding binding) {
+        return difyNativeAdmission == null || !difyNativeAdmission.manifestManaged(systemKey)
+                || difyNativeAdmission.allowsGraphSource(systemKey, binding.sourceDomain(),
+                        binding.getDifyWorkflowVersion(), binding.getGraphId(), false);
     }
 
     public void submit(IngestServicePrincipal principal, String systemKey, String graphId, String runId,
@@ -126,6 +133,11 @@ public class GraphRunIngestService {
     private void submitLocked(String systemKey, String graphId, String runId, String contentHash,
                               String difyWorkflowVersion, Instant finishedAt, Integer totalSteps,
                               List<ExecutionInput> incoming, String sourceStatus, DifySourceDomain difySource) {
+        boolean requiresManifest = difyNativeAdmission != null && difyNativeAdmission.manifestManaged(systemKey);
+        if (requiresManifest && !difyNativeAdmission.allowsGraphSource(
+                systemKey, difySource, difyWorkflowVersion, graphId, true)) {
+            throw new GraphIngestRejected(403, "DIFY_SOURCE_DOMAIN_DENIED");
+        }
         List<GraphRunMerge.ExecutionRow> stored = new ArrayList<>();
         Map<String, GraphRunExecution> existingEntities = new LinkedHashMap<>();
         GraphRunBinding binding = bindings.findBySystemKeyAndRunId(systemKey, runId).orElse(null);
@@ -133,7 +145,7 @@ public class GraphRunIngestService {
                 && !binding.sourceDomain().equals(difySource)) {
             throw new GraphIngestRejected(409, "DIFY_SOURCE_CONFLICT");
         }
-        if (difySource != null && (difyNativeAdmission == null
+        if (!requiresManifest && difySource != null && (difyNativeAdmission == null
                 || !difyNativeAdmission.allowsGraphSource(systemKey, difySource))) {
             throw new GraphIngestRejected(403, "DIFY_SOURCE_DOMAIN_DENIED");
         }

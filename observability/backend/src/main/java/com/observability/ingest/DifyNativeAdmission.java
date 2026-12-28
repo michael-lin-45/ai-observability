@@ -2,9 +2,13 @@ package com.observability.ingest;
 
 import com.observability.dto.OtlpMetricPayload;
 import com.observability.security.IngestServicePrincipal;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongSupplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -19,19 +23,40 @@ public final class DifyNativeAdmission {
     private final String service;
     private final String workflowOperation;
     private final String workflowScope;
+    private final DifyNativeManifest manifest;
+
+    /** One immutable read authorization within a query. */
+    public interface ManifestAccess {
+        boolean allowsDomain(DifySourceDomain domain);
+        boolean allowsPublication(DifySourceDomain domain, String version, String graphId, boolean write);
+        boolean allowsGraph(String version, String graphId, boolean write);
+    }
 
     public static final Set<String> ROOT_FIELDS = Set.of("dify.tenant_id", "dify.app_id", "dify.workflow_id");
     private static final Set<String> NODE_FIELDS = Set.of("node.id", "node.execution_id", "node.type");
 
-    public DifyNativeAdmission(SystemResolver resolver, @Value("${obs.dify.native-source:}") String config) {
+    public DifyNativeAdmission(SystemResolver resolver, String config) {
+        this(resolver, config, "");
+    }
+
+    @Autowired
+    public DifyNativeAdmission(SystemResolver resolver, @Value("${obs.dify.native-source:}") String config,
+                               @Value("${obs.dify.native-manifest:}") String manifestPath) {
+        this(resolver, config, manifestPath, Clock.systemUTC(), System::nanoTime);
+    }
+
+    DifyNativeAdmission(SystemResolver resolver, String config, String manifestPath, Clock clock, LongSupplier ticker) {
         this.resolver = resolver;
+        boolean manifestConfigured = !manifestPath.isEmpty();
         if (config.isEmpty()) {
+            if (manifestConfigured) throw new IllegalStateException("DIFY_NATIVE_MANIFEST_REQUIRES_SOURCE");
             system = null;
             registration = null;
             domains = Set.of();
             service = null;
             workflowOperation = null;
             workflowScope = null;
+            manifest = null;
             return;
         }
         var fields = config.split(",", -1);
@@ -42,16 +67,22 @@ public final class DifyNativeAdmission {
                 || !fields[7].matches("[A-Za-z0-9_./:-]{1,128}")) {
             throw new IllegalStateException("INVALID_DIFY_NATIVE_SOURCE");
         }
-        var apps = fields[2].split("\\+", -1);
-        var releases = fields[3].split("\\+", -1);
-        if ((apps.length != 1 && apps.length != releases.length) || releases.length > 32) {
-            throw new IllegalStateException("INVALID_DIFY_NATIVE_SOURCE");
-        }
         var allowed = new HashSet<DifySourceDomain>();
-        for (int i = 0; i < releases.length; i++) {
-            var candidate = new DifySourceDomain(fields[1], apps[apps.length == 1 ? 0 : i], releases[i]);
-            if (!candidate.valid() || !allowed.add(candidate)) {
+        if (manifestConfigured && "-".equals(fields[2]) && "-".equals(fields[3])) {
+            if (!new DifySourceDomain(fields[1], fields[1], fields[1]).valid()) {
                 throw new IllegalStateException("INVALID_DIFY_NATIVE_SOURCE");
+            }
+        } else {
+            var apps = fields[2].split("\\+", -1);
+            var releases = fields[3].split("\\+", -1);
+            if ((apps.length != 1 && apps.length != releases.length) || releases.length > 32) {
+                throw new IllegalStateException("INVALID_DIFY_NATIVE_SOURCE");
+            }
+            for (int i = 0; i < releases.length; i++) {
+                var candidate = new DifySourceDomain(fields[1], apps[apps.length == 1 ? 0 : i], releases[i]);
+                if (!candidate.valid() || !allowed.add(candidate)) {
+                    throw new IllegalStateException("INVALID_DIFY_NATIVE_SOURCE");
+                }
             }
         }
         if ("-".equals(fields[6]) != "-".equals(fields[7])) {
@@ -63,18 +94,38 @@ public final class DifyNativeAdmission {
         service = fields[5];
         workflowOperation = "-".equals(fields[6]) ? null : fields[6];
         workflowScope = "-".equals(fields[7]) ? null : fields[7];
+        manifest = manifestConfigured ? new DifyNativeManifest(
+                Path.of(manifestPath), system, fields[1], registration, clock, ticker) : null;
     }
 
     public String system() { return system == null ? "" : system; }
 
     public boolean allowsGraphSource(String systemKey, DifySourceDomain candidate) {
-        return configuredFor(systemKey) && domains.contains(candidate)
+        return manifest == null && configuredFor(systemKey) && domains.contains(candidate)
                 && system.equals(resolver.resolveProducer("df-agent").systemKey());
     }
 
     public boolean usesStructuralRoot() { return workflowOperation == null; }
 
-    public boolean allowsDomain(DifySourceDomain domain) { return domains.contains(domain); }
+    public boolean allowsDomain(DifySourceDomain domain) {
+        return manifest == null ? domains.contains(domain) : manifest.snapshot().allowsDomain(domain);
+    }
+
+    public boolean manifestManaged(String systemKey) {
+        return manifest != null && configuredFor(systemKey);
+    }
+
+    public ManifestAccess manifestAccess(String systemKey) {
+        if (!manifestManaged(systemKey)) return null;
+        return registered() ? manifest.snapshot() : DifyNativeManifest.CLOSED;
+    }
+
+    public boolean allowsGraphSource(String systemKey, DifySourceDomain source, String version, String graphId,
+                                     boolean write) {
+        ManifestAccess access = manifestAccess(systemKey);
+        return access == null ? allowsGraphSource(systemKey, source)
+                : access.allowsPublication(source, version, graphId, write);
+    }
 
     public boolean workflowOperation(String name) {
         return workflowOperation != null && workflowOperation.equals(name);
@@ -92,7 +143,7 @@ public final class DifyNativeAdmission {
     public boolean resourceAllowed(IngestServicePrincipal actor, String serviceName, String claimedProducer) {
         return nativePrincipal(actor) && service != null && service.equals(serviceName)
                 && (claimedProducer == null || "df-native".equals(claimedProducer))
-                && current(system, registration);
+                && current(system, registration) && (manifest == null || manifest.snapshot().hasWritable());
     }
 
     public boolean configuredResource(String systemKey, String serviceName) {
@@ -109,7 +160,11 @@ public final class DifyNativeAdmission {
 
     public boolean current(String systemKey, String savedRegistration) {
         return registration != null && system.equals(systemKey) && registration.equals(savedRegistration)
-                && system.equals(resolver.resolveResource(service, java.util.Map.of()).systemKey())
+                && registered() && (manifest == null || !manifest.snapshot().publications().isEmpty());
+    }
+
+    private boolean registered() {
+        return system.equals(resolver.resolveResource(service, java.util.Map.of()).systemKey())
                 && system.equals(resolver.resolveProducer("df-native").systemKey())
                 && system.equals(resolver.resolveProducer("df-agent").systemKey());
     }

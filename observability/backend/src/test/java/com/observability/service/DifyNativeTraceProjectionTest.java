@@ -216,6 +216,21 @@ class DifyNativeTraceProjectionTest {
         assertThat(exactList()).isEmpty();
     }
 
+    @Test
+    void sourceDomainWithoutExactManifestGraphAndVersionCannotBindTrace() {
+        var policy = mock(DifyNativeAdmission.ManifestAccess.class);
+        when(admission.manifestManaged(SYSTEM)).thenReturn(true);
+        when(admission.manifestAccess(SYSTEM)).thenReturn(policy);
+        when(policy.allowsDomain(DOMAIN)).thenReturn(true);
+
+        assertThat(query.findTraceDetailForRead(TRACE, SCOPE).detail().isDifyWorkflow()).isFalse();
+        assertThat(exactList()).isEmpty();
+
+        when(policy.allowsPublication(DOMAIN, "version", GRAPH, false)).thenReturn(true);
+        assertThat(query.findTraceDetailForRead(TRACE, SCOPE).detail().isDifyWorkflow()).isTrue();
+        assertThat(exactList()).hasSize(1);
+    }
+
     @SuppressWarnings("unchecked")
     private List<TraceListVO> exactList() {
         return (List<TraceListVO>) query.listTracesPaginated(null, null, null, null, null, TRACE,

@@ -2342,6 +2342,10 @@ public class TraceQueryService {
         Map<String, String> attrs = isAuxSpan
                 ? maybeMaskAttributes(safeAttrs)
                 : overlayGovernedColumns(entity, maybeMaskAttributes(safeAttrs));
+        if (nativeSpan && difyNativeRuns.manifestManaged(entity.getSystemKey())) {
+            attrs = new LinkedHashMap<>(attrs);
+            attrs.keySet().removeIf(key -> key.startsWith("graph."));
+        }
         vo.setAttributes(attrs);
         vo.setIoPrompt(isAuxSpan ? null : maybeMaskIo(firstNonBlank(
                 attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));

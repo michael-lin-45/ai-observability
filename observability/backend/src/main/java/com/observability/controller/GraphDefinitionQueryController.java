@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.observability.dto.ApiResponse;
 import com.observability.ingest.CanonicalJson;
 import com.observability.ingest.DifyGraphNodeLabels;
+import com.observability.ingest.DifyNativeAdmission;
 import com.observability.ingest.GraphIdentitySafety;
 import com.observability.ingest.GraphTopologyRepository;
 import com.observability.ingest.IngestMaskingPolicy;
@@ -26,6 +27,8 @@ public class GraphDefinitionQueryController {
     private final GraphTopologyRepository repository;
     private final SystemScopeService scopes;
     private final ObjectMapper mapper;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DifyNativeAdmission difyNativeAdmission;
     public GraphDefinitionQueryController(GraphTopologyRepository repository, SystemScopeService scopes, ObjectMapper mapper) {
         this.repository=repository;this.scopes=scopes;this.mapper=mapper;
     }
@@ -45,6 +48,9 @@ public class GraphDefinitionQueryController {
                 || GraphIdentitySafety.isUnsafeIdentifier(graphId))return missing();
         var row=repository.findBySystemKeyAndGraphIdAndContentHash(systemKey,graphId,contentHash).orElse(null);
         if(row==null)return missing();
+        var manifest = difyNativeAdmission == null ? null : difyNativeAdmission.manifestAccess(systemKey);
+        if (manifest != null && (!"workflow_snapshot".equals(row.getTopologySource())
+                || !manifest.allowsGraph(row.getDifyWorkflowVersion(), graphId, false))) return missing();
         try {
             String raw=row.getDefinitionJson();
             if(raw==null||IngestMaskingPolicy.wouldMaskText(raw))return missing();
