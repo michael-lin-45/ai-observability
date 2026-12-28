@@ -306,13 +306,13 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
         ? <span className="tvd-modeltag tvd-llm-model" title={span.model}>{span.model}</span>
         : <span className="tvd-model-missing" title={span.name}>{phrase('模型未采集')}</span>
       )}
-      {span.clockSkewReason && (
+      {span.clockSkewReason && span.parentOverflow !== 0 && (
         <span
           className="tvd-subtag tvd-clock-skew"
-          title={span.clockSkewReason}
-          aria-label={`${phrase('时钟疑似偏移')}：${span.clockSkewReason}`}
+          title={span.parentOverflow > 0 ? phrase('超出父调用区间 {0} ms', [span.parentOverflow]) : span.clockSkewReason}
+          aria-label={`${(span.parentOverflow > 0 ? phrase('超出父调用区间') : phrase('时钟疑似偏移'))}：${span.clockSkewReason}`}
         >
-          {phrase('时钟疑似偏移')}
+          {(span.parentOverflow > 0 ? phrase('超出父调用区间') : phrase('时钟疑似偏移'))}
         </span>
       )}
       {span.loopRep && <span className="tvd-subtag">{phrase('循环 ×')}{span.loopCount}</span>}

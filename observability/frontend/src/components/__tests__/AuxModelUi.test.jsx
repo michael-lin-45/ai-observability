@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setObsDisplayOptions } from '../../hooks/useObsDisplayOption';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   fetchInsightSnapshot: vi.fn(),
@@ -445,6 +446,13 @@ describe('Auxiliary Model Observability — Utils & TVD Mapping (A01/A06)', () =
 describe('Auxiliary Model Observability — TraceDetailDrawer (A06)', () => {
   beforeEach(() => {
     window.location.hash = '';
+    setObsDisplayOptions({ showDiagnostics: true });
+  });
+  afterEach(() => setObsDisplayOptions({}));
+  it('hides the auxiliary strip outside diagnostics', () => {
+    setObsDisplayOptions({});
+    render(<TraceDetailDrawer trace={makeTrace(true)} visible onClose={() => {}} />);
+    expect(screen.queryByTestId('tvd-aux-section')).not.toBeInTheDocument();
   });
 
   it.each([['MEASURED',1],['UNREPORTED',0]])('keeps generation, auxiliary and combined denominators separate (%s)', (state,n) => {

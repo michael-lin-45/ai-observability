@@ -1,5 +1,6 @@
 import { useI18n } from '../../i18n/I18nProvider';
 import { phrase } from '../../i18n/phrases';
+import useObsDisplayOption from '../../hooks/useObsDisplayOption';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './drawer.css';
 import {
@@ -73,6 +74,7 @@ export default function TraceDetailDrawer({
   const [fetchedGraphDefs, setFetchedGraphDefs] = useState({});
   const inFlightDefKeysRef = useRef(new Set());
   const activeDefTraceIdRef = useRef(null);
+  const showDiagnostics = useObsDisplayOption('showDiagnostics');
   const tvd = useMemo(
     () => (trace ? buildTvdTrace(trace, { redactUserData, graphDefinitions: fetchedGraphDefs }) : null),
     [trace, redactUserData, fetchedGraphDefs],
@@ -844,7 +846,7 @@ export default function TraceDetailDrawer({
             <b>{tvd.e2eFirstMs != null ? fmtD(tvd.e2eFirstMs) : '—'}</b>
           </span>
         </div>
-        {tvd.totalDurationMs != null && tvd.e2eFirstMs != null && tvd.e2eFirstMs > tvd.totalDurationMs && (
+        {trace.durationReason !== 'BUSINESS_ENVELOPE' && tvd.totalDurationMs != null && tvd.e2eFirstMs != null && tvd.e2eFirstMs > tvd.totalDurationMs && (
           <span className="tvd-chip warn" data-testid="tvd-timing-interval-mismatch">{phrase('首响超过时长区间，计时口径待核')}</span>
         )}
         <div className="tvd-head-actions">
@@ -1017,7 +1019,7 @@ export default function TraceDetailDrawer({
       </div>
 
       {/* ── 辅助模型调用（独立于正文 LLM，仅在有记录时渲染） ── */}
-      {auxCalls.length > 0 && (
+      {showDiagnostics && auxCalls.length > 0 && (
         <section className="tvd-aux-section" data-testid="tvd-aux-section" aria-label={phrase('辅助模型调用')}>
           <div className="tvd-aux-head">
             <button

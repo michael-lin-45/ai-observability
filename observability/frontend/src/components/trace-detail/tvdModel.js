@@ -517,6 +517,17 @@ export function buildTvdTrace(trace, opts = {}) {
         d: node.durationMs, clockSkewReason: node.clockSkewReason, timingKnown: node.durationMs != null });
     }
   }
+  // Ingest flags both ends of an interval violation. Locate the offending edge
+  // before any presentation-only reparenting; preserve the raw timing gate.
+  for (const sp of flat) {
+    if (sp.clockSkewReason !== 'CLOCK_SKEW_OUT_OF_ORDER') continue;
+    const parent = recorded.get(sp.recordedParent);
+    if (!parent?.timingKnown || !sp.timingKnown) {
+      if (!sp.recordedParent || /^0+$/.test(sp.recordedParent)) sp.parentOverflow = 0;
+      continue;
+    }
+    sp.parentOverflow = Math.max(0, parent.s - sp.s, sp.s + sp.d - parent.s - parent.d);
+  }
   const direct = new Map();
   for (const item of recorded.values()) {
     if (!direct.has(item.recordedParent)) direct.set(item.recordedParent, []);
@@ -2234,6 +2245,18 @@ export const GRAPH_STUB_PAD_X = 10;
 export const GRAPH_STUB_PAD_Y = 8;
 export const GRAPH_STUB_LABEL_H = 14;
 
+function skillCalls(skill, seen = new Set()) {
+  if (!skill.id || seen.has(skill.id)) return [];
+  seen.add(skill.id);
+  const nodes = [skill];
+  for (const child of skill.children || []) {
+    if (!child.id || child.parentId !== skill.id || !AI_CALL_KINDS.includes(child.type) || seen.has(child.id)) continue;
+    if (child.type === 'skill') nodes.push(...skillCalls(child, seen));
+    else { seen.add(child.id); nodes.push(child); }
+  }
+  return nodes;
+}
+
 export function atomicSatellitesOf(span) {
   return (span?.children || []).flatMap(c => {
     if (FOLDED_KINDS.includes(c.type) || MAIN_PATH_KINDS.includes(c.type)) return [];
@@ -2241,8 +2264,9 @@ export function atomicSatellitesOf(span) {
     // verified AI calls. Keep the original trace tree and graph boundaries intact.
     if (['other', 'knowledge'].includes(c.type) && c.id && c.parentId === span.id && c.children?.length &&
         c.children.every(child => child.parentId === c.id && AI_CALL_KINDS.includes(child.type))) {
-      return c.children;
+      return c.children.flatMap(child => child.type === 'skill' ? skillCalls(child) : [child]);
     }
+    if (c.type === 'skill' && c.parentId === span.id) return skillCalls(c);
     return [c];
   });
 }
@@ -2255,13 +2279,20 @@ export function partitionSerialStub(sats) {
   const list = Array.isArray(sats) ? sats : [];
   const sorted = [...list].sort((a, b) => (a.s || 0) - (b.s || 0)
     || String(a.id || '').localeCompare(String(b.id || '')));
-  const hasRag = sorted.some((s) => s.type === 'retrieval' || s.type === 'embedding');
+  const skills = new Set(list.filter(s => s.type === 'skill' && s.id).map(s => s.id));
+  const hasRag = sorted.some(s => !skills.has(s.parentId) && (s.type === 'retrieval' || s.type === 'embedding'));
   if (!hasRag) return { serial: [], rest: list };
   const serial = [];
   const rest = [];
   for (const s of sorted) {
-    if (s.type === 'retrieval' || s.type === 'embedding' || s.type === 'llm') serial.push(s);
+    if (!skills.has(s.parentId) && (s.type === 'retrieval' || s.type === 'embedding' || s.type === 'llm')) serial.push(s);
     else rest.push(s);
+  }
+  // Keep the tree traversal order for Skill groups. Sorting by start/id
+  // alone can put a same-millisecond child above its parent.
+  if (rest.some(s => skills.has(s.parentId))) {
+    const grouped = new Set(rest);
+    return { serial, rest: list.filter(s => grouped.has(s)) };
   }
   return { serial, rest };
 }

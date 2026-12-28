@@ -1136,6 +1136,8 @@ export const additionalPhrases = {
   '来源：': 'Source: ',
   '记录': 'Records',
   '记录时间': 'Recorded at',
+  '超出父调用区间': 'Outside parent interval',
+  '超出父调用区间 {0} ms': 'Outside parent interval by {0} ms',
   '时钟疑似偏移': 'Possible clock skew',
   '时钟偏移：原始时长': 'Clock skew: raw duration',
   '，时间分解不可用': ', breakdown unavailable',

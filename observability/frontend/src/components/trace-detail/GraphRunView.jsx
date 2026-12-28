@@ -1647,7 +1647,13 @@ function GraphCanvas({
             });
             rest.forEach((llm, i) => {
               const box = satelliteBoxForAttach(parent, restAttach, i);
-              const paths = llmRoundTripPaths(it, box, restAttach, i);
+              // Skill descendants share its column. Start their connectors at the
+              // recorded Skill, never at the containing workflow node.
+              const owner = rest.findIndex(s => s.type === 'skill' && s.id && s.id === llm.parentId);
+              const skillBox = owner >= 0 && owner < i ? satelliteBoxForAttach(parent, restAttach, owner) : null;
+              const paths = skillBox
+                ? llmRoundTripPaths(skillBox, box, { mode: 'below' }, i - owner - 1)
+                : llmRoundTripPaths(it, box, restAttach, i);
               // Secondary below-node branches can meet a business return at the shoulder.
               const trips = restAttach.mode === 'below' && i > 0
                 ? paths.map((path, j) => separateInteriorRail(path, graphPaths, obstacles, paths.filter((_, k) => j !== k)))
@@ -1850,8 +1856,8 @@ function llmRoundTripPaths(parent, box, attach, index) {
       `M ${tip},${mid + 8} L ${tip - gap},${mid + 8} L ${tip - gap},${y + 8} L ${x},${y + 8}`,
     ];
   }
-  const y = parent.y + NODE_H;
-  const cx = parent.x + NODE_W / 2;
+  const y = parent.y + (parent.h || NODE_H);
+  const cx = parent.x + (parent.w || NODE_W) / 2;
   if (!index) {
     return [
       `M ${cx - 10},${y} L ${cx - 10},${box.y}`,

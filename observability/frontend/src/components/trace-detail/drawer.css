@@ -728,3 +728,13 @@
 #traceDrawerV2 #tvd-replay .tvd-ic{stroke:#1761ad}
 #traceDrawerV2 .tvd-gcommands .tvd-tgl:hover{filter:brightness(.95)}
 #traceDrawerV2 .tvd-gguide .tvd-gcrumb-ver{margin-left:auto;background:none;border:0;color:#66758a}
+
+@media(min-width:1100px){
+  #traceDrawerV2 .tvd-head{flex-wrap:nowrap;gap:8px;padding:10px 14px}
+  #traceDrawerV2 .tvd-head .tvd-title{flex:0 1 auto;flex-wrap:nowrap;white-space:nowrap;min-width:0}
+  #traceDrawerV2 .tvd-head .tvd-title .tvd-mono{min-width:0;text-overflow:ellipsis;overflow:hidden}
+  #traceDrawerV2 .tvd-head .tvd-title-label{flex:none}
+  #traceDrawerV2 .tvd-head .tvd-hint{display:none}
+  #traceDrawerV2 .tvd-head .tvd-primary-fact{padding:5px 8px}
+  #traceDrawerV2 .tvd-head .tvd-chip{white-space:nowrap}
+}

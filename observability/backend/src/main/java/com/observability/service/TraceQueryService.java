@@ -1482,7 +1482,7 @@ public class TraceQueryService {
                 biz.add(s);
             }
         }
-        if (biz.isEmpty()) return new String[]{ "未识别", null };
+        if (biz.isEmpty()) return new String[]{ "未识别", extractFinalL2Agent(spans) };
         biz.sort(Comparator.comparing(s -> s.getStartTime() == null ? Instant.EPOCH : s.getStartTime()));
 
         // A Trace can contain genuine repeated routes; retain every observed segment.
@@ -1516,20 +1516,19 @@ public class TraceQueryService {
         }
         String intent = intentSteps.isEmpty() ? "未识别" : String.join("->", intentSteps);
 
-        // Agent 路径：L0 → L1 → (L2 业务名)
-        boolean hasL0 = false, hasL1 = false;
-        String l2Biz = null;
-        for (var s : seg) {
-            String op = s.getOperationName();
-            if (op.startsWith("L0:") || op.contains("DomainRouter")) hasL0 = true;
-            else if (op.startsWith("L1")) hasL1 = true;
-            else if (op.startsWith("L2:") || op.startsWith("L2-")) l2Biz = businessNameOf(s);
+        // Continuation turns may declare the business owner on a Skill without a dispatch span.
+        String agentChain = extractFinalL2Agent(spans);
+        if (agentChain == null) {
+            Set<String> routers = new LinkedHashSet<>();
+            for (var span : seg) {
+                String op = span.getOperationName();
+                if (op == null || !op.matches("^L[01][:-].*Router$")) continue;
+                var attrs = parseAttributes(span.getAttributes());
+                String name = attrs.getOrDefault("agent.name", op.substring(3));
+                if (name != null && !name.isBlank()) routers.add(name);
+            }
+            if (!routers.isEmpty()) agentChain = String.join(" → ", routers);
         }
-        List<String> chain = new ArrayList<>();
-        if (hasL0) chain.add("L0");
-        if (hasL1) chain.add("L1");
-        if (l2Biz != null && !l2Biz.isBlank()) chain.add(l2Biz);
-        String agentChain = chain.isEmpty() ? null : String.join(" → ", chain);
 
         return new String[]{ intent, agentChain };
     }
@@ -2268,6 +2267,16 @@ public class TraceQueryService {
             }
         }
         if (names.isEmpty()) {
+            for (SpanEntity span : spans) {
+                String op = span.getOperationName();
+                if (!"SKILL".equalsIgnoreCase(span.getKind()) && (op == null || !op.startsWith("skill:"))) continue;
+                var attrs = parseAttributes(span.getAttributes());
+                if (!"L2".equalsIgnoreCase(attrs.getOrDefault("agent.layer", attrs.get("ai.agent.layer")))) continue;
+                String owner = shortL2DisplayName(attrs.getOrDefault("agent.name", attrs.get("ai.agent.name")));
+                if (owner != null && !owner.isBlank()) names.add(owner);
+            }
+        }
+        if (names.isEmpty()) {
             return null;
         }
         return String.join("+", names);
@@ -2623,8 +2632,7 @@ public class TraceQueryService {
         vo.setIntentSequence(buildTraceIntentSequenceFromSpans(spans));
         vo.setLlmCalls((int) spans.stream().filter(s -> "GEN_AI".equals(
                 normalizeSpanKind(s.getOperationName(), parseAttributes(s.getAttributes())))).count());
-        String l2Agent = extractFinalL2Agent(spans);
-        vo.setAgentChain(l2Agent != null && !l2Agent.isBlank() ? l2Agent : summary[1]);
+        vo.setAgentChain(summary[1]);
         Long ttft = computeTTFT(spans);
         vo.setTtftMs(ttft != null ? ttft : null);
         long tokens = aggregateTokenTotal(spans);

@@ -118,14 +118,14 @@ export default function InspectorPanel({
             <span className="tvd-tag" data-testid="tvd-selected-span-duration">{phrase('当前图运行')} {fmtD(displayDuration(shown, tvd))}</span>
           )}
           {isOverview && tvd.durationReason === 'BUSINESS_ENVELOPE' && <span className="tvd-tag" data-testid="tvd-duration-source">{phrase('Trace 时长来源：业务网络')}</span>}
-          {shown.clockSkewReason && (
+          {shown.clockSkewReason && shown.parentOverflow !== 0 && (
             <span
               className="tvd-tag tvd-clock-skew"
               data-testid="tvd-clock-skew"
-              title={shown.clockSkewReason}
-              aria-label={`${phrase('时钟疑似偏移')}：${shown.clockSkewReason}`}
+              title={shown.parentOverflow > 0 ? phrase('超出父调用区间 {0} ms', [shown.parentOverflow]) : shown.clockSkewReason}
+              aria-label={`${(shown.parentOverflow > 0 ? phrase('超出父调用区间') : phrase('时钟疑似偏移'))}：${shown.clockSkewReason}`}
             >
-              {phrase('时钟疑似偏移')}
+              {(shown.parentOverflow > 0 ? phrase('超出父调用区间') : phrase('时钟疑似偏移'))}
             </span>
           )}
           {isOverview && wallStart && (

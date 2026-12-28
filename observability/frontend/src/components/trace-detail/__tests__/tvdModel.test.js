@@ -2275,3 +2275,14 @@ describe('Dify span 正文键（input.value / output.value）', () => {
     expect(retriever.io.out.text).toBe('命中文档 3 篇');
   });
 });
+
+test('interval overrun identifies only the offending child and preserves raw flags', () => {
+  const input = baseTrace();
+  const root = input.spanTree[0];
+  root.clockSkewReason = root.children[0].clockSkewReason = 'CLOCK_SKEW_OUT_OF_ORDER';
+  root.durationMs = 401;
+  const tvd = buildTvdTrace(input);
+  expect(tvd.byId.get(root.spanId).parentOverflow).toBe(0);
+  expect(tvd.byId.get('n1').parentOverflow).toBe(39);
+  expect(tvd.byId.get('n1').clockSkewReason).toBe('CLOCK_SKEW_OUT_OF_ORDER');
+});

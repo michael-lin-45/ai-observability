@@ -320,6 +320,19 @@ class TraceQueryServiceListProjectionTest {
     }
 
     @Test
+    void continuationUsesSkillOwnerOrActualRouterNames() throws Exception {
+        var router = span("a", null, "INTERNAL", "L1-ContextRouter", 1000, 10);
+        var skill = span("b", null, "INTERNAL", "skill:confirmation", 1011, 30,
+                "{\"agent.name\":\"WEALTH_PURCHASE\",\"agent.layer\":\"L2\"}");
+        assertEquals("WealthPurchase", listVo(List.of(router, skill)).getAgentChain());
+        Method assembler = TraceQueryService.class.getDeclaredMethod("assembleTraceDetail", String.class, List.class);
+        assembler.setAccessible(true);
+        TraceDetailVO detail = (TraceDetailVO) assembler.invoke(svc, "t-list", List.of(router, skill));
+        assertEquals("WealthPurchase", detail.getAgentChain());
+        assertEquals("ContextRouter", listVo(List.of(router)).getAgentChain());
+    }
+
+    @Test
     void listAgentsJoinsTransferAndChat() throws Exception {
         long t0 = 1_000_000L;
         List<SpanEntity> spans = List.of(

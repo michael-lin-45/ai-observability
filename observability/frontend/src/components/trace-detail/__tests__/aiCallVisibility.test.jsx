@@ -16,11 +16,16 @@ test('missing Skill content is explicit and never borrowed from a sibling model'
   expect(ioEmptyReason({ type: 'skill' }, 'out')).toBe('本次未采集 Skill 输出');
 });
 
-function sample() {
+function sample(nested = false) {
   const span = (spanId, spanKind, parentSpanId, props = {}) => ({
     spanId, spanKind, parentSpanId, operationName: spanId, durationMs: 12, children: [], ...props,
   });
   const calls = Object.keys(kinds).map(kind => span(kind, kind, 'fetch'));
+  if (nested) {
+    calls.find(c => c.spanId === 'SKILL').children = [
+      span('inner-chat', 'GEN_AI', 'SKILL'), span('inner-tool', 'TOOL', 'SKILL'),
+    ];
+  }
   const node = span('fetch', 'GRAPH_NODE', 'flow', { nodeId: 'fetch', children: calls });
   const flow = span('flow', 'GRAPH_RUN', 'http', { graphId: 'catalog', graphRunId: 'r', children: [node] });
   const router = span('dispatch', 'GEN_AI', 'http', {
@@ -141,4 +146,17 @@ test('RAG behind a verified internal wrapper replays in pipeline order without c
     expect([...container.querySelectorAll('.runedge')]).toEqual([arrow]);
   }
   expect(rag.parentId).toBe(wrapper.id);
+});
+
+test('nested model and tool paths start at Skill even alongside a separate RAG branch', () => {
+  const { container } = render(<GraphRunView tvd={sample(true)} onSelect={vi.fn()} />);
+  const graph = container.querySelector('#tvd-gsvg');
+  const skill = graph.querySelector('[data-span-id="SKILL"] rect');
+  const bottom = Number(skill.getAttribute('y')) + Number(skill.getAttribute('height'));
+  for (const id of ['inner-chat', 'inner-tool']) {
+    const matches = graph.querySelectorAll(`[data-span-id="${id}"]`);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toHaveAttribute('data-llm-branch', 'true');
+    expect(matches[0].querySelector('path').getAttribute('d').split(',')[1].split(' ')[0]).toBe(String(bottom));
+  }
 });
