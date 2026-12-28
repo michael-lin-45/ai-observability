@@ -223,8 +223,8 @@ class DifyNativeRunHttpTest {
         jdbc.update("delete from obs_user_system_scope where user_id=? and system_key=?", user.getId(), SYSTEM);
         detail(TRACE, 404);
         get("/api/v1/traces?systemKey=" + SYSTEM + "&traceId=" + TRACE, 403);
-        assertThat(get("/api/v1/traces?traceId=" + TRACE, 200).path("totalElements").asInt()).isZero();
-        assertThat(get("/api/v1/traces", 200).path("totalElements").asInt()).isZero();
+        get("/api/v1/traces?traceId=" + TRACE, 403);
+        get("/api/v1/traces", 403);
     }
 
     private void assertListed(String trace, boolean visible) throws Exception {
