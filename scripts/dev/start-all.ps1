@@ -169,6 +169,19 @@ function Test-Ready([string]$Unit) {
 
 $script:Started = @()
 
+function Get-ObservationEnvironment([string]$Role) {
+    $settings = @{}
+    foreach ($line in Get-Content (Join-Path $PSScriptRoot 'observation.defaults')) {
+        $scope, $entry = $line -split ' ', 2
+        if ($scope -in @('all', $Role)) {
+            $key, $value = $entry -split '=', 2
+            $settings[$key] = $value.Replace('@http@', "http://127.0.0.1:$OtelPort")
+        }
+    }
+    if (!$settings.OTEL_SERVICE_NAME) { throw "Missing observation profile: $Role" }
+    return $settings
+}
+
 function Go([string]$Name, [string]$File, [string[]]$CliArgs, [string]$WorkDir, [hashtable]$ChildEnv = @{}) {
     # PowerShell 7.0 compatibility. Restrict overrides to process creation, including failures.
     $prior = @{}
@@ -369,26 +382,16 @@ foreach ($u in $targets) {
                 '--web.listen-address', "127.0.0.1:$PromPort") $Root
         }
         'spring-ai' {
-            $env:OTEL_SERVICE_NAME = 'mobile-ai-bank-agent'
-            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
-            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
-            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             Go 'spring-ai' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildAi",
-                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",'spring-boot:run') $SpringRoot
-            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",'spring-boot:run') $SpringRoot (Get-ObservationEnvironment spring)
         }
         'shared-rag' {
-            $env:OTEL_SERVICE_NAME = 'mobile-ai-bank-agent-shared-rag'
-            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
-            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
-            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             # ★ 值必须自带双引号：Start-Process 只做命令行拼接、不补引号，
             #   否则 mvn 会把 --bank.shared-rag.enabled 当成自己的选项直接报
             #   "Unrecognized option: --bank.shared-rag.enabled=true"。
             $sbArgs = '-Dspring-boot.run.arguments="' + "--server.port=$RagPort --bank.shared-rag.enabled=true" + '"'
             Go 'shared-rag' $Mvn @('-o','-DskipTests',"-Dobservability.build.dir=$BuildRag",
-                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $SpringRoot @{ BANK_SHARED_RAG_TOKEN = $RagToken }
-            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER')
+                "-Dspring-boot.run.jvmArguments=-javaagent:$AgentJar",$sbArgs,'spring-boot:run') $SpringRoot ((Get-ObservationEnvironment rag) + @{ BANK_SHARED_RAG_TOKEN = $RagToken })
         }
         'jiuwen' {
             $JiuwenJar = Get-WorkflowBankJar $AdapterDir
@@ -408,10 +411,6 @@ foreach ($u in $targets) {
                     Write-Warning "提示：Jiuwen 源码 ($($newerSrc.Name)) 比预编译 jar 更新，如需生效请先重打包 workflow-bank jar。"
                 }
             }
-            $env:OTEL_SERVICE_NAME = 'mobile-bank-jiuwen-java-workflow'
-            $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:$OtelPort"
-            $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
-            $env:OTEL_TRACES_EXPORTER='otlp'; $env:OTEL_METRICS_EXPORTER='none'; $env:OTEL_LOGS_EXPORTER='none'
             $env:WORKFLOW_BANK_ACCOUNT_DB = $AccountDb
             $env:WORKFLOW_BANK_ACCOUNT_CUSTOMER = $CustomerId
             # agent 档模型三件套 + 分层路由注册表（routing.domains/intents）。
@@ -485,12 +484,12 @@ foreach ($u in $targets) {
                 '--workflow.bank.server-turn-metrics.service-name=mobile-bank-jiuwen-java-workflow',
                 '--workflow.bank.server-turn-metrics.producer-id=mobile-bank-jiuwen-java-workflow',
                 "--workflow.bank.server-turn-metrics.endpoint=http://127.0.0.1:$OtelPort/v1/metrics",
-                "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root @{
+                "--workflow.bank.data-dir=$RunDir\jiuwen-data") + $modelArgs) $Root ((Get-ObservationEnvironment jw) + @{
                 WORKFLOW_BANK_INGEST_TOKEN = $IngestTok
                 WORKFLOW_BANK_SHARED_RAG_TOKEN = $RagToken
                 WORKFLOW_BANK_MODEL_API_KEY = $ModelKey
-            }
-            Clear-Env @('OTEL_SERVICE_NAME','OTEL_EXPORTER_OTLP_ENDPOINT','OTEL_EXPORTER_OTLP_PROTOCOL','OTEL_TRACES_EXPORTER','OTEL_METRICS_EXPORTER','OTEL_LOGS_EXPORTER','WORKFLOW_BANK_ACCOUNT_DB','WORKFLOW_BANK_ACCOUNT_CUSTOMER')
+            })
+            Clear-Env @('WORKFLOW_BANK_ACCOUNT_DB','WORKFLOW_BANK_ACCOUNT_CUSTOMER')
         }
         'obs-ui' {
             $env:OBS_UI_PORT = "$ObsUiPort"

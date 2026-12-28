@@ -28,6 +28,12 @@ def ready(port, proc):
     raise TimeoutError(port)
 
 def start(name,port,cmd,cwd=w,**updates):
+    if name in ('spring', 'jw', 'rag') and 'OTEL_EXPORTER_OTLP_ENDPOINT' in updates:
+        if __package__:
+            from .observation_defaults import observation_environment
+        else:
+            from observation_defaults import observation_environment
+        updates = observation_environment(name, updates['OTEL_EXPORTER_OTLP_ENDPOINT'], updates)
     with socket.socket() as s: s.bind((addr,port))
     with (w/f'{name}.log').open('ab') as out:
         proc=subprocess.Popen(cmd,env=env|updates,cwd=cwd,creationflags=subprocess.CREATE_NO_WINDOW,stdout=out,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)

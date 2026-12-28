@@ -218,13 +218,19 @@ startup_prometheus() {
       --web.listen-address "127.0.0.1:$PROM_PORT" \
       > "$LOG_DIR/prometheus.log" 2>&1 & echo $! > "$PID_DIR/prometheus.pid" )
 }
+load_observation() {
+  local role="$1" scope entry
+  while read -r scope entry || [[ -n "$scope" ]]; do
+    [[ "$scope" == all || "$scope" == "$role" ]] || continue
+    entry="${entry%$'\r'}"
+    export "${entry//@http@/http:\/\/127.0.0.1:$OTEL_HTTP_PORT}" || return 1
+  done < "$ROOT/scripts/dev/observation.defaults" || return 1
+  [[ -n "${OTEL_SERVICE_NAME:-}" ]]
+}
 startup_spring_ai() {
   ( cd "$SPRING_ROOT" || exit 1
+    load_observation spring || exit 1
     OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
-    OTEL_SERVICE_NAME="mobile-ai-bank-agent" \
-    OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
-    OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
-    OTEL_TRACES_EXPORTER="otlp" OTEL_METRICS_EXPORTER="none" OTEL_LOGS_EXPORTER="none" \
     MAVEN_OPTS="-Dfile.encoding=UTF-8" \
     nohup mvn -o -DskipTests -Dobservability.build.dir="$SPRING_AI_BUILD_DIR" \
       -Dspring-boot.run.jvmArguments="-javaagent:$AGENT_JAR" spring-boot:run \
@@ -234,12 +240,9 @@ startup_shared_rag() {
   # 共享 RAG = 同一个手机银行应用的第二个实例，只是打开 bank.shared-rag.enabled。
   # 它给 Jiuwen 栈提供产品知识检索入口（既往 18085），不是独立服务。
   ( cd "$SPRING_ROOT" || exit 1
+    load_observation rag || exit 1
     OBS_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
     BANK_SHARED_RAG_TOKEN="$SHARED_RAG_TOKEN" \
-    OTEL_SERVICE_NAME="mobile-ai-bank-agent-shared-rag" \
-    OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
-    OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
-    OTEL_TRACES_EXPORTER="otlp" OTEL_METRICS_EXPORTER="none" OTEL_LOGS_EXPORTER="none" \
     MAVEN_OPTS="-Dfile.encoding=UTF-8" \
     nohup mvn -o -DskipTests -Dobservability.build.dir="$SPRING_AI_RAG_BUILD_DIR" \
       -Dspring-boot.run.jvmArguments="-javaagent:$AGENT_JAR" \
@@ -299,14 +302,11 @@ startup_jiuwen() {
   if ! probe shared-rag; then
     say "警告：shared-rag($SHARED_RAG_PORT) 未就绪，Jiuwen 产品解读/RAG 检索将降级（可先 $0 --only shared-rag）"
   fi
-  ( WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" WORKFLOW_BANK_ACCOUNT_CUSTOMER="$CUSTOMER_ID" \
+  ( load_observation jw || exit 1
+    WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" WORKFLOW_BANK_ACCOUNT_CUSTOMER="$CUSTOMER_ID" \
     WORKFLOW_BANK_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
     WORKFLOW_BANK_SHARED_RAG_TOKEN="$SHARED_RAG_TOKEN" \
     WORKFLOW_BANK_MODEL_API_KEY="$JIUWEN_MODEL_KEY" \
-    OTEL_SERVICE_NAME="mobile-bank-jiuwen-java-workflow" \
-    OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:$OTEL_HTTP_PORT" \
-    OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf" \
-    OTEL_TRACES_EXPORTER="otlp" OTEL_METRICS_EXPORTER="none" OTEL_LOGS_EXPORTER="none" \
     nohup java -jar "$JIUWEN_JAR" \
       --server.port="$JIUWEN_PORT" --server.address=127.0.0.1 \
       --workflow.bank.platform-base-url="http://127.0.0.1:$OBS_PORT" \

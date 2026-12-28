@@ -20,6 +20,20 @@ foreach ($name in 'start-all.ps1','start-all.sh') {
         if ($text -cnotmatch ("\b" + $field + '\s*=')) { throw "Missing child environment field in $name" }
     }
 }
+# Resolve all common signals on a non-default port without launching the applications.
+$profileDef = $ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ObservationEnvironment'}, $true)
+. ([scriptblock]::Create($profileDef.Extent.Text.Replace('$PSScriptRoot', '$dev')))
+$OtelPort = 39118
+foreach ($role in 'spring','jw','rag') {
+    $settings = Get-ObservationEnvironment $role
+    foreach ($signal in 'LOGS','METRICS','TRACES') {
+        if ($settings["OTEL_${signal}_EXPORTER"] -ne 'otlp') { throw "Missing $role $signal" }
+    }
+    if ($settings.OTEL_EXPORTER_OTLP_ENDPOINT -ne "http://127.0.0.1:$OtelPort") { throw 'Wrong collector' }
+    if ($role -eq 'jw' -and $settings.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT -ne "http://127.0.0.1:$OtelPort/v1/logs") {
+        throw 'Wrong workflow log endpoint'
+    }
+}
 # Only load the launcher function. Do not start the joint development stack.
 $goDef = $ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Go'}, $true)
 . ([scriptblock]::Create($goDef.Extent.Text))
