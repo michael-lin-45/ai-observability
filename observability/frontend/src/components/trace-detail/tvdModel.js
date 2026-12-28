@@ -716,10 +716,9 @@ function decorateDifyWorkflow(tvd, trace) {
   // The collected fallback is useful even without a business-run binding.
   // Its identities are scoped by the actual parent and node key in the span forest.
   const byParent = new Map();
-  for (const span of [...tvd.spans, ...tvd.collectedSpans.map(raw => ({
-    id: raw.spanId, parentId: raw.parentSpanId, type: collectedKind(raw),
-    nodeId: raw.nodeId, attributes: raw.attributes,
-  }))]) {
+  const collectedOnly = tvd.collectedSpans.filter(raw => raw?.spanId && !tvd.byId.has(raw.spanId))
+    .map(raw => collectedSpanRecord(raw, tvd));
+  for (const span of [...tvd.spans, ...collectedOnly]) {
     if (names.has(span.id)) continue;
     const raw = rawById.get(span.id);
     if (span.id === tvd.workflowOwnerId || (span.type === 'graph' && !tvd.workflowOwnerId)) {
