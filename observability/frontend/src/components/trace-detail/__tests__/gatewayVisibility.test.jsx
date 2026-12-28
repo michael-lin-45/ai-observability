@@ -54,3 +54,19 @@ test('recommendation shows actual summary values, preserving zero without exposi
   expect(screen.getByTestId('tvd-aux-out')).toHaveTextContent('有效结果数0');
   expect(screen.getByTestId('tvd-aux-out')).not.toHaveTextContent('DO_NOT_SHOW');
 });
+
+test('recommendation renders governed catalogue IO ahead of aggregate counts', () => {
+  const aux = {spanId:'aux', parentSpanId:'root', operationName:'rank', spanKind:'RECOMMENDATION',
+    durationMs:2,attributes:{'ai.io.prompt':'{"candidateIds":["86103459"]}',
+      'ai.io.response':'{"selectedIds":["86103459"]}','ai.aux.result_count':'1'}};
+  const trace = {traceId:'rec-io',durationMs:10,spanTree:[
+    {spanId:'root', operationName:'request',spanKind:'HTTP',durationMs:10,children:[aux]}]};
+  window.history.replaceState(null, '', '/trace');
+  const {container}=render(<TraceDetailDrawer visible trace={trace} onClose={()=>{}} />);
+  fireEvent.click(container.querySelector('.tvd-row[data-id="aux"]'));
+  for (const [tone,key] of [['in','candidateIds'], ['out','selectedIds']]) {
+    fireEvent.click(screen.getByTestId('tvd-dtab-'+tone));
+    expect(screen.getByTestId('tvd-detail')).toHaveTextContent(key);
+    expect(screen.getByTestId('tvd-detail')).toHaveTextContent('86103459');
+  }
+});

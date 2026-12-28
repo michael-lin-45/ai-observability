@@ -195,3 +195,16 @@ test('采集配置与存储后端正确映射后端运行态字段且不硬编�
   expect(screen.queryByText('Spring AI Alibaba')).toBeNull();
   expect(screen.getAllByText('只读运行态')).toHaveLength(2);
 });
+
+test('基础保护常开，增强查询脱敏由服务端确认并同步', async () => {
+  mocks.fetchSettings.mockResolvedValue({ redactUserData: false });
+  mocks.patchSettings.mockResolvedValue({ redactUserData: true });
+  render(<SettingsPage />);
+  const toggle = await screen.findByTestId('settings-redact-switch');
+  expect(screen.getByText('基础保护常开')).toBeTruthy();
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+  expect(mocks.patchSettings).toHaveBeenCalledWith({ redactUserData: true });
+  expect(screen.getByText(/关闭后，已掩码的数据不会还原/)).toBeTruthy();
+});

@@ -33,7 +33,7 @@ const DISPLAY_OPTIONS = [
  * SettingsPage — 系统设置页
  *
  * 双栏布局（每行两张卡）:
- * - 第一行: 数据脱敏开关 / AI 洞察显隐开关（可写，内存态）
+ * - 第一行: 查询保护策略 / AI 洞察显隐开关
  * - 第二行: 采集配置 / 存储后端（只读信息）
  *
  * 调用 /api/v1/settings 获取数据
@@ -135,16 +135,11 @@ function SettingsPage() {
               <Button type="primary" onClick={() => navigate('/change-password')}>{phrase('修改密码')}</Button>
             </div>
           </Card>
-          <Card title={phrase('数据脱敏')} extra={<span style={{ fontSize: 12, color: 'rgba(0,0,0,.45)' }}>{phrase('默认关闭')}</span>}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
-              <div>
-                <div style={{ fontWeight: 500, fontSize: 13 }}>{phrase('是否开启数据脱敏')}</div>
-                <Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 4, fontSize: 12 }}>
-                  {phrase('打开后查询侧掩码手机号等用户数据，详情页显示「已脱敏」。关闭则原文展示。与 prompt 采集开关无关。')}
-                </Paragraph>
-              </div>
+          <Card title={phrase('数据安全与脱敏')} extra={<Tag color="green">{phrase('基础保护常开')}</Tag>}>
+            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16}}>
+              <strong>{phrase('增强查询脱敏')}</strong>
               <PermissionGate allowed={canWrite} code={SETTINGS_WRITE_PERMISSION}>
-                <Switch
+                <Switch aria-label={phrase('增强查询脱敏')}
                   checked={redactUserData}
                   disabled={loading || saving || !settings}
                   onChange={(checked) => save({ redactUserData: checked })}
@@ -152,6 +147,14 @@ function SettingsPage() {
                 />
               </PermissionGate>
             </div>
+            <Paragraph type="secondary" style={{margin: '8px 0 12px', fontSize: 13}}>
+              {phrase('开启后，查询结果进一步隐藏金额和余额。关闭后，已掩码的数据不会还原。')}
+            </Paragraph>
+            <details>
+              <summary style={{cursor:'pointer', color:'var(--ant-color-primary, #245ba0)'}}>{phrase('查看保护规则')}</summary>
+              {['密码、令牌与密钥不予展示', '手机号、证件号与银行卡号始终掩码', '保留可识别的商品与活动目录编号'].map(rule =>
+                <div key={rule} style={{marginTop: 8, fontSize:13}}>{phrase(rule)}</div>)}
+            </details>
           </Card>
           {/* AI 洞察显隐：关闭后该页面入口整体隐藏（导航 + 路由 + 大屏下钻） */}
           <Card
