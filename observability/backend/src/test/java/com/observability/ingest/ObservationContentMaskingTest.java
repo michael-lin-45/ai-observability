@@ -37,6 +37,10 @@ class ObservationContentMaskingTest {
 
     @Test
     void masksCredentialsInUnstructuredTextAndNumbersWithFinanceContext() {
+        assertThat(masking.maskContent("联系 +86 138-0013-8000", false)).isEqualTo("联系 138****8000");
+        assertThat(masking.maskContent(
+                "-----BEGIN RSA PRIVATE KEY-----\nfixture-only\n-----END RSA PRIVATE KEY-----", false))
+                .isEqualTo("[已隐藏]");
         String raw = "亲爱的，余额 32,000.00 元，手机 13800138000，Authorization: Bearer samplePrivateToken";
         assertThat(masking.maskContent(raw, false)).contains("32,000.00", "138****8000")
                 .doesNotContain("samplePrivateToken");

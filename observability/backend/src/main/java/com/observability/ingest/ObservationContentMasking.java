@@ -60,6 +60,10 @@ final class ObservationContentMasking {
             + "amount|balance|credit\\s*limit)\\s*[:=：]?\\s*|(?:CNY|RMB)\\s*))"
             + "([+-]?[0-9][0-9,]*(?:\\.[0-9]+)?)"
             + "|([+-]?[0-9][0-9,]*(?:\\.[0-9]+)?)(\\s*元)");
+    private static final Pattern PRIVATE_KEY = Pattern.compile(
+            "(?is)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----.*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|\\z)");
+    private static final Pattern FORMATTED_PHONE = Pattern.compile(
+            "(?<![0-9])(?:\\+?86[ -]?)?(1[3-9][0-9])[ -]?[0-9]{4}[ -]?([0-9]{4})(?![0-9])");
     private static final Pattern FORMATTED_CARD = Pattern.compile(
             "(?<![A-Za-z0-9])(?:[0-9]{4}[ -]){3}[0-9]{4}(?![A-Za-z0-9])");
     private static final Pattern ASCII_DIGITS = Pattern.compile("[0-9]{4,32}");
@@ -185,7 +189,8 @@ final class ObservationContentMasking {
     }
 
     private static String freeText(IngestMaskingPolicy base, String raw, boolean enhanced) {
-        String text = CREDENTIAL_ASSIGNMENT.matcher(raw).replaceAll("$1" + HIDDEN);
+        String text = PRIVATE_KEY.matcher(raw).replaceAll(HIDDEN);
+        text = CREDENTIAL_ASSIGNMENT.matcher(text).replaceAll("$1" + HIDDEN);
         text = BEARER.matcher(text).replaceAll(HIDDEN);
         text = EMAIL.matcher(text).replaceAll("$1***$2");
         text = FORMATTED_CARD.matcher(text).replaceAll(result -> {
@@ -193,6 +198,7 @@ final class ObservationContentMasking {
             return Matcher.quoteReplacement(lastFour(compact));
         });
         text = base.maskText(text);
+        text = FORMATTED_PHONE.matcher(text).replaceAll("$1****$2");
         if (!enhanced) return text;
         return FINANCE_TEXT.matcher(text).replaceAll(result -> Matcher.quoteReplacement(result.group(1) != null
                 ? result.group(1) + HIDDEN : HIDDEN + result.group(4)));
