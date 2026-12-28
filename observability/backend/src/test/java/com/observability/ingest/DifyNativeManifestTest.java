@@ -62,6 +62,11 @@ class DifyNativeManifestTest {
 
     @BeforeEach
     void configureSecureDirectoryAndSource() throws Exception {
+        secureDirectory(directory);
+        setUpAdmission();
+    }
+
+    static void secureDirectory(Path directory) throws Exception {
         var posix = Files.getFileAttributeView(directory, PosixFileAttributeView.class);
         if (posix != null) {
             posix.setPermissions(Set.of(PosixFilePermission.OWNER_READ,
@@ -72,6 +77,9 @@ class DifyNativeManifestTest {
                     .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT)
                     .setPermissions(AclEntryPermission.values()).build()));
         }
+    }
+
+    private void setUpAdmission() {
         file = directory.resolve("publications.json");
         var resolver = mock(SystemResolver.class);
         when(resolver.resolveResource(SERVICE, Map.of())).thenReturn(SystemResolution.matched(SYSTEM));

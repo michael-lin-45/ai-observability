@@ -55,6 +55,8 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "spring.task.scheduling.enabled=false"})
 class DifyNativeRunHttpTest {
     private static final String SYSTEM = "m7-dify-native-test";
+    private static final boolean HOT = Boolean.getBoolean("dify.sample.hot");
+    private static Path manifest;
     private static final String TENANT = System.getProperty("dify.sample.tenant", "10000000-0000-0000-0000-000000000001");
     private static final String APP = "10000000-0000-0000-0000-000000000002";
     private static final String RELEASE = "10000000-0000-0000-0000-000000000003";
@@ -79,7 +81,18 @@ class DifyNativeRunHttpTest {
         registry.add("obs.graph.writer-bindings", () -> SYSTEM + ":df-agent");
         String app = System.getProperty("dify.sample.app");
         String release = System.getProperty("dify.sample.release");
-        registry.add("obs.dify.native-source", () -> String.join(",", SYSTEM, TENANT,
+        if (HOT) {
+            try {
+                manifest = java.nio.file.Files.createTempDirectory("dify-lease-").toRealPath().resolve("lease.json");
+                DifyNativeManifestTest.secureDirectory(manifest.getParent());
+            } catch (Exception ex) {
+                throw new IllegalStateException(ex);
+            }
+            registry.add("obs.dify.native-manifest", () -> manifest.toString());
+        }
+        registry.add("obs.dify.native-source", () -> HOT
+                ? String.join(",", SYSTEM, TENANT, "-", "-", "fixture-a", "dify-native-export", "-", "-")
+                : String.join(",", SYSTEM, TENANT,
                 app == null ? APP : APP + "+" + APP + "+" + app,
                 RELEASE + "+" + NEXT_RELEASE + (release == null ? "" : "+" + release),
                 "fixture-a", "dify-native-export", "-", "-"));
@@ -115,6 +128,15 @@ class DifyNativeRunHttpTest {
                         + URLEncoder.encode(VIEWER, StandardCharsets.UTF_8))).build();
         assertThat(human.send(incoming, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
 
+        if (HOT) {
+            try {
+                verifyHotReload();
+            } finally {
+                java.nio.file.Files.deleteIfExists(manifest);
+                java.nio.file.Files.delete(manifest.getParent());
+            }
+            return;
+        }
         var rows = mapper.createArrayNode();
         rows.addObject().put("executionId", "execution-1").put("nodeId", "start").put("index", 1)
                 .putNull("predecessorNodeId");
@@ -241,6 +263,7 @@ class DifyNativeRunHttpTest {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named="dify.sample.hot", matches="true")
     void identicalTopologyReusesRevisionButCannotProveAnotherRelease() throws Exception {
         register();
         var rows = mapper.createArrayNode();
@@ -269,6 +292,53 @@ class DifyNativeRunHttpTest {
     }
 
     /** Optional restricted collector projection plus the matching authorised DB snapshot. */
+    private void verifyHotReload() throws Exception {
+        JsonNode sample = mapper.readTree(Path.of(System.getProperty("dify.sample.file")).toFile());
+        ObjectNode top = (ObjectNode) sample.path("top");
+        top.put("systemKey", SYSTEM);
+        String trace = sample.path("trace").asText();
+        JsonNode scope = sample.path("scope");
+        ObjectNode row = mapper.createObjectNode().put("app", scope.path("app").asText())
+                .put("release", scope.path("release").asText()).put("version", scope.path("definition_version").asText())
+                .put("graphId", top.path("graphId").asText()).put("writable", true);
+        post("/api/v1/graph-topologies", top, GRAPH, 403);
+        lease(List.of(row));
+        verifyCapturedRun();
+        ObjectNode next = row.deepCopy().put("release", NEXT_RELEASE).put("graphId", "new-publication")
+                .put("version", "2027-01-01 00:00:00");
+        lease(List.of(row.put("writable", false), next));
+        post("/api/v1/graph-topologies", top, GRAPH, 403);
+        var nextTop = top.deepCopy().put("graphId", next.path("graphId").asText())
+                .put("difyWorkflowVersion", next.path("version").asText());
+        ((ObjectNode) nextTop.path("definition")).put("graphId", next.path("graphId").asText());
+        var receipt = post("/api/v1/graph-topologies", nextTop, GRAPH, 200);
+        var another = mapper.createObjectNode().put("systemKey", SYSTEM).put("graphId", "new-publication")
+                .put("runId", UUID.randomUUID().toString()).put("sourceStatus", "succeeded")
+                .put("totalSteps", 1).put("finishedAt", "2027-01-02T00:00:00Z")
+                .put("difyWorkflowVersion", next.path("version").asText()).put("contentHash", receipt.path("contentHash").asText());
+        another.putArray("executions").addObject().put("executionId", UUID.randomUUID().toString())
+                .put("nodeId", sample.at("/rows/0/nodeId").asText()).put("index", 1).putNull("predecessorNodeId");
+        ObjectNode origin = another.putObject("difySource").put("tenant", TENANT).put("app", scope.path("app").asText());
+        origin.put("release", scope.path("release").asText());
+        post(RUNS, another, GRAPH, 403);
+        origin.put("release", NEXT_RELEASE);
+        post(RUNS, another, GRAPH, 200);
+        assertThat(detail(trace, 200).at("/businessRuns/0/runId").asText()).isEqualTo(sample.path("run").asText());
+        lease(List.of(next));
+        var removed = detail(trace, 200);
+        assertThat(removed.path("businessRuns").size()).isZero();
+        assertThat(removed.path("graphDefinition").isTextual()).isFalse();
+        assertThat(get("/api/v1/traces?systemKey=" + SYSTEM + "&traceId=" + trace, 200)
+                .at("/content/0/workflowStatus").isTextual()).isFalse();
+    }
+
+    private void lease(List<ObjectNode> rows) throws Exception {
+        long now = Instant.now().getEpochSecond();
+        mapper.writeValue(manifest.toFile(), Map.of("schema", 1, "tenant", TENANT, "system", SYSTEM,
+                "registration", "fixture-a", "publications", rows, "generatedAt", now, "expiresAt", now + 180));
+        Thread.sleep(1100); // Cross the production refresh interval without restarting Spring.
+    }
+
     private void verifyCapturedRun() throws Exception {
         String file = System.getProperty("dify.sample.file");
         if (file == null) return;

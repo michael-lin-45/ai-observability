@@ -4,6 +4,8 @@
 
 ## 配置
 
+静态模式可给多个应用和发布 UUID 分别使用加号连接，两列按位置配对，保留单应用多发布写法。专用系统自动跟随发布时另设 `obs.dify.native-manifest` 为只读清单的绝对路径，原八段中的应用和发布字段均用 `-`。示例为 `df-a,<tenant>,-,-,<registration>,<service>,-,-`。启用清单后忽略静态配对，无法读取或过期时拒绝关联。范围、切换与会话语义见[自动接入方案](../../docs/plans/Dify工作流自动接入-1228.md)。
+
 - 在系统目录给目标系统登记原生资源服务和两个 producer。图宿主使用 `df-agent`，Dify 原生 OTLP 使用 `df-native`。为它们分别签发系统专用凭据，按既有 `OBS_INGEST_WRITERS` 格式配置两个不同的摘要。现有共享令牌无法授予图来源权限或原生出处。以 `obs.graph.writer-bindings` 绑定目标系统到 `df-agent`。
 - 平台属性 `obs.dify.native-source` 填八个逗号分隔值。顺序为系统、Dify 租户 UUID、应用 UUID、工作流发布 UUID（多个明确许可值用加号连接，最多 32 个）、授权登记 ID、Dify 原生 `service.name`、同版工作流精确操作名、精确 instrumentation scope。未取得固定原生名称时，可同时在后两格填写
 `-,-`，显式启用结构校验。仅用于核过同版入口的数据，要求工作流直接父 Span 为 CONSUMER、
