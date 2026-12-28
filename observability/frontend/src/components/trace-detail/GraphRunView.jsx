@@ -1554,7 +1554,7 @@ function GraphCanvas({
                   <g className="g-exit-badge" data-testid="tvd-g-exit-badge" pointerEvents="none">
                     <rect x={it.x + NODE_W - 56} y={it.y + NODE_H - 13} width={52} height={14} rx="7" />
                     <text x={it.x + NODE_W - 30} y={it.y + NODE_H - 3} textAnchor="middle">
-                      {`↘ ${it.prunedErrorExits.length} 出口`}
+                      {phrase('未走 {0} 条', [it.prunedErrorExits.length])}
                     </text>
                   </g>
                 )}

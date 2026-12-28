@@ -157,8 +157,8 @@
 #traceDrawerV2 .g-node.folded-cluster:hover .g-fold-box{fill:#fff7db;stroke:#ad6800}
 #traceDrawerV2 .g-fold-label{fill:#874d00;font-weight:650}
 #traceDrawerV2 .g-fold-sub{fill:#ad6800}
-#traceDrawerV2 .g-exit-badge rect{fill:#fff1f0;stroke:#ffa39e;stroke-width:1}
-#traceDrawerV2 .g-exit-badge text{fill:#cf1322;font-size:9.5px;font-family:var(--tvd-font-mono);font-weight:600}
+#traceDrawerV2 .g-exit-badge rect{fill:#fffbe6;stroke:#ffc53d;stroke-width:1}
+#traceDrawerV2 .g-exit-badge text{fill:#874d00;font-size:9.5px;font-family:var(--tvd-font-mono);font-weight:600}
 #traceDrawerV2 .tvd-gminimap{position:absolute;right:16px;bottom:14px;background:rgba(255,255,255,.94);border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.09);padding:4px 6px 6px;z-index:12;display:flex;flex-direction:column;gap:4px}
 #traceDrawerV2 .tvd-gminimap-toggle{align-self:flex-end;border:none;background:none;color:rgba(0,0,0,.55);font-size:10.5px;cursor:pointer;padding:0 2px;line-height:1.2}
 #traceDrawerV2 .tvd-gminimap-toggle:hover{color:#1677ff}

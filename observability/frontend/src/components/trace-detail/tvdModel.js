@@ -1143,6 +1143,7 @@ export function ioEmptyReason(span, tone = 'in') {
   if (Object.hasOwn(messages, status)) return messages[status];
   if (['recommendation', 'embedding', 'rerank'].includes(span?.type))
     return tone === 'in' ? '未采集辅助模型输入摘要' : '未采集辅助模型输出摘要';
+  if (span?.type === 'skill') return tone === 'in' ? '本次未采集 Skill 输入' : '本次未采集 Skill 输出';
   if (span?.type === 'http') return tone === 'in' ? '未采集 HTTP 请求体' : '未采集 HTTP 响应体';
   const errType = span && span.attributes ? span.attributes['error.type'] : null;
   if (span && span.type === 'llm' && tone === 'out' && errType === 'empty_response') {

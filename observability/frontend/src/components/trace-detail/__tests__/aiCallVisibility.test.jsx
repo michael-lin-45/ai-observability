@@ -3,13 +3,18 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import GraphRunView from '../GraphRunView';
 import account from './fixtures/routing-account-actual.json';
 import spring from './fixtures/routing-spring-actual.json';
-import { buildTvdTrace, unplacedAiCalls, orchestrationEntries } from '../tvdModel';
+import { ioEmptyReason, buildTvdTrace, unplacedAiCalls, orchestrationEntries } from '../tvdModel';
 
 const kinds = {
   GEN_AI: 'llm', SPRING_AI_CALL: 'llm', LLM: 'llm', RAG: 'retrieval', EMBEDDING: 'embedding',
   RECOMMENDATION: 'recommendation', RERANK: 'rerank', TOOL: 'tool', SKILL: 'skill',
   MCP: 'mcp', GUARDRAIL: 'guardrail',
 };
+
+test('missing Skill content is explicit and never borrowed from a sibling model', () => {
+  expect(ioEmptyReason({ type: 'skill' }, 'in')).toBe('本次未采集 Skill 输入');
+  expect(ioEmptyReason({ type: 'skill' }, 'out')).toBe('本次未采集 Skill 输出');
+});
 
 function sample() {
   const span = (spanId, spanKind, parentSpanId, props = {}) => ({
