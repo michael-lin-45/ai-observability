@@ -1743,7 +1743,7 @@
 [data-testid="perf-latency-panels"] .ix-latency-source { white-space:normal; overflow-wrap:anywhere; }
 
 .ix-token-charts[aria-busy=true] > .ix-card { min-height:340px; }
-.ix-token-charts[aria-busy=true] .ix-card__body { visibility:hidden; }
+/* Keep the trend readable while the separate intent breakdown is pending. */
 .ix-token-charts[aria-busy=true] > .ix-card { background:linear-gradient(110deg,#fff,#f6f9fc,#fff); }
 
 .ix-console .ix-business-row { display: grid; grid-template-columns: repeat(var(--business-columns), minmax(0, 1fr)); }

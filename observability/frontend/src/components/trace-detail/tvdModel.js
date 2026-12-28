@@ -889,13 +889,37 @@ function selectChatRoutingPath(trace) {
   const roots = spans.filter(span => !span.parentSpanId);
   if (roots.length !== 1) return null;
   const [input] = roots;
-  if (collectedKind(input) !== 'http' || !/^(?:workflow\.input|(?:https?\s+)?(?:POST\s+)?\/api\/bank\/chat)$/i.test(input.operationName || '')) return null;
   const systems = new Set([trace.systemKey, ...spans.map(span => span.systemKey || span.attributes?.['system.key'])].filter(Boolean));
   if (systems.size > 1 || spans.some(span => String(span.spanKind || '').toUpperCase() === 'GRAPH_NODE')) return null;
 
+  // Explicit orchestration metadata also covers streamed requests behind a gateway.
+  // Only order non-overlapping siblings. Never turn concurrent calls into a pipeline.
+  if (collectedKind(input) === 'http' && input.attributes?.intent === 'CHAT'
+      && spans.some(s => s.attributes?.['ai.orchestration.stage'])) {
+    const business = spans.filter(s => !['http', 'gateway'].includes(collectedKind(s)));
+    const stages = business.filter(s => s.attributes?.['ai.orchestration.stage']
+      || (collectedKind(s) === 'llm' && s.attributes?.['ai.control.layer'] === 'CHAT'));
+    const ids = new Set(stages.map(s => s.spanId));
+    const llmCalls = business.filter(s => !ids.has(s.spanId) && ids.has(s.parentSpanId) && collectedKind(s) === 'llm');
+    const parentId = stages[0]?.parentSpanId;
+    let ancestor = byId.get(parentId);
+    const seen = new Set();
+    while (ancestor && ancestor !== input && !seen.has(ancestor) && ['http', 'gateway'].includes(collectedKind(ancestor))) {
+      seen.add(ancestor);
+      ancestor = byId.get(ancestor.parentSpanId);
+    }
+    stages.sort((a, b) => a.startEpochMs - b.startEpochMs);
+    if (ancestor === input && stages.length >= 2 && stages.length + llmCalls.length === business.length
+        && systems.size <= 1 && !spans.some(isErrSpan)
+        && stages.every((s, i) => s.parentSpanId === parentId && Number.isFinite(s.startEpochMs)
+          && (!i || s.startEpochMs >= stages[i-1].startEpochMs + stages[i-1].durationMs - 1))) {
+      return { input, stages, llmCalls, handoff: false };
+    }
+  }
+  if (collectedKind(input) !== 'http' || !/^(?:workflow\.input|(?:https?\s+)?(?:POST\s+)?\/api\/bank\/chat)$/i.test(input.operationName || '')) return null;
   const children = spans.filter(span => span.parentSpanId === input.spanId);
   // A second domain decision may follow a failed slot continuation. Preserve both span identities.
-  const fallback = children.find(span => span.operationName === 'L0-DomainRouter'
+  const fallback = children.find(s => s.attributes?.['routing.mode'] === 'slot_fill') && children.find(span => span.operationName === 'L0-DomainRouter'
     && span.attributes?.['routing.mode'] === 'llm_fallback');
   const primary = children.filter(span => span !== fallback);
   const childrenByName = new Map(primary.map(span => [span.operationName, span]));

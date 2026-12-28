@@ -53,8 +53,8 @@ function TokenCostTab({ active = true } = {}) {
   const { pending, slice, error, windowMismatch, metrics, sliceMetrics, reload } = useInsightTabSlice('token');
   const tokenWindow = resolveInsightTabWindow(slice, snapshot);
   const performance = useInsightPerformance(
-    Boolean(slice) && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range) ? tokenWindow : null,
-    'llm', snapshot.readVersion,
+    active && Boolean(slice) && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range) ? tokenWindow : null,
+    'token', snapshot.readVersion,
   );
   const metricUsageByIntent = slice?.observations?.byIntent ?? [];
   const systemsWithMetrics = new Set(metricUsageByIntent.map(row => row.system));
@@ -273,7 +273,7 @@ function TokenCostTab({ active = true } = {}) {
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
           {performance.loading && !modelTotals && <section aria-busy="true">
-            <h3 className="ix-perf-overview-title">{phrase('所选时段模型用量')}</h3>
+            <h3 className="ix-perf-overview-title">{phrase('所选时段模型用量')} <small className="ix-chart-note" role="status">{phrase('加载中…')}</small></h3>
             <InsightOverviewCards entries={['输入 Token', '输出 Token', '合计 Token'].map(label => [label, null, '#dae4ee'])} />
           </section>}
           {modelTotals && <section data-testid="insight-token-window-total">
@@ -428,7 +428,7 @@ function TokenCostTab({ active = true } = {}) {
             mode="tokens"
             modelView="AUX"
             windowRange={tokenWindow}
-            enabled={active && Boolean(slice) && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range)}
+            enabled={active && !performance.loading && Boolean(slice) && !error && (!tokenWindow?.range || tokenWindow.range === snapshot.range)}
             refreshVersion={snapshot.readVersion || 0}
           />
 

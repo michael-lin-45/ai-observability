@@ -1028,7 +1028,7 @@ describe('AI Insights framework-agnostic behavior', () => {
     mocks.fetchAgentPerformance.mockResolvedValue({
       data: {
         kpis: { inputTokens: 0, outputTokens: 25, totalTokens },
-        tables: { llm: [
+        tables: { token: [
           { model: `${system}/alpha`, inputTokens: 0, outputTokens: 20 },
           { model: `${system}/beta`, inputTokens: partial ? null : 0, outputTokens: 5 },
         ] },
@@ -1096,7 +1096,7 @@ describe('AI Insights framework-agnostic behavior', () => {
       return {
         data: {
           kpis: { inputTokens, outputTokens: 5, totalTokens: inputTokens + 5 },
-          tables: { llm: [{ model: matches ? 'expected-window-model' : 'wrong-window-model', inputTokens: 50, outputTokens: 10 }] },
+          tables: { token: [{ model: matches ? 'expected-window-model' : 'wrong-window-model', inputTokens: 50, outputTokens: 10 }] },
           usageByIntent: [
             { system: 'mobile-bank-jiuwen-java', intent: 'WEALTH_FILTER', model: 'overlapping-trace-model', inputTokens: 900, outputTokens: 10 },
             { system: 'mbank-demo', intent: 'TRANSFER', model: 'fallback-model', inputTokens: 50, outputTokens: 10 },

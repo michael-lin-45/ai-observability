@@ -112,7 +112,7 @@ function FunnelTab({ active = true } = {}) {
   const cohortAvailable = Array.isArray(activity?.cohort);
   const hasCohort = cohortAvailable && activity.cohort.some(row => row.entered > 0);
   const visible = lineage.filter(row => row.hasValue);
-  const groups = [
+  const groups = visible.length <= 4 ? [visible] : [
     visible.filter(row => !PAIRED_METRICS.has(row.metricId)),
     visible.filter(row => PAIRED_METRICS.has(row.metricId)),
   ].filter(group => group.length);

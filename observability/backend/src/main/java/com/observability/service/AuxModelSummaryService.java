@@ -466,7 +466,7 @@ public class AuxModelSummaryService {
                     List.of(), List.of(), 0, false);
         }
 
-        List<SpanEntity> rawSpans = spanRepository.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(
+        List<SpanEntity> rawSpans = spanRepository.findModelAnalyticsSpans(
                 readableSystems, effectiveFrom, effectiveTo);
         boolean truncated = false;
         rawSpans = inWindow(rawSpans, effectiveFrom, effectiveTo);

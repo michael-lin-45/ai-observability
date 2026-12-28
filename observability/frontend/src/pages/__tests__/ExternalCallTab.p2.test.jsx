@@ -80,8 +80,8 @@ function externalSlice(snapshotId = SNAP_ID) {
         ruleStatus: 'NO_DATA',
       }),
       metricRow({
-        metricId: 'REL-018',
-        displayName: '模型服务异常报错率',
+        metricId: 'AGT-019',
+        displayName: 'Skill 加载/解析失败率',
         unit: '1',
         displayUnit: '%',
         value: null,
@@ -343,7 +343,7 @@ test('P2-7 四张 KPI 逐项标量纲，请求量与错误率不得共用同一�
 
   expect(screen.getByTestId('external-kpi-REL-016').textContent).toContain('计数');
   expect(screen.getByTestId('external-kpi-REL-005').textContent).toContain('错误率');
-  expect(screen.getByTestId('external-kpi-REL-018').textContent).toContain('错误率');
+  expect(screen.getByTestId('external-kpi-AGT-019').textContent).toContain('错误率');
   expect(screen.getByTestId('external-kpi-QLT-011').textContent).toContain('占比');
 });
 

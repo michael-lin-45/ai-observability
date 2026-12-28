@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts, separateReversedGraphPorts,
+  graphPathPoints, terminalRail, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts, separateReversedGraphPorts,
 } from '../graphPathLayout';
 
 const from = { x: 560, y: 292, w: 148, h: 44 };
@@ -221,4 +221,11 @@ test('separates opposing purchase return ports while retaining the common planFa
   expect(result[3].d).toBe('M 560,62 L 557,62 L 557,266 L 314,266');
   expect(graphPathPoints(result[4].d).slice(1)).toEqual([[626, 31], [523, 31], [523, 285], [434, 285], [434, 290]]);
   expect(result[5]).toBe(edges[5]);
+});
+
+test('routes END below stacked calls even when the original path fits between them', () => {
+  const a = { x: 0, y: 100, w: 120, h: 40 };
+  const stack = [60, 132].map(y => ({ x: 160, y, w: 100, h: 50 }));
+  const path = terminalRail('M 120,120 L 314,120', a, { x: 320, y: 102, w: 50, h: 36 }, [a, ...stack], 0);
+  expect(graphPathPoints(path).some(([, y]) => y > 182)).toBe(true);
 });

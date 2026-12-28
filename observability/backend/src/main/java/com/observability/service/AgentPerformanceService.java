@@ -139,13 +139,15 @@ public class AgentPerformanceService {
         if (from == null) from = to.minusSeconds(86400);
         if (dimension == null || dimension.isBlank()) dimension = "agent";
 
-        Aggregates agg = computeAggregates(from, to, scope, "llm".equals(dimension));
-        Map<String, Agg> groups = "llm".equals(dimension) ? agg.byModel : agg.byAgent;
+        boolean tokenOnly = scope != null && "token".equals(dimension);
+        boolean byModel = tokenOnly || "llm".equals(dimension);
+        Aggregates agg = computeAggregates(from, to, scope, byModel, tokenOnly);
+        Map<String, Agg> groups = byModel ? agg.byModel : agg.byAgent;
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dimension", dimension);
         result.put("kpis", buildKpis(groups,scope!=null));
-        result.put("tables", Map.of(dimension, buildTableRows(groups, "llm".equals(dimension))));
+        result.put("tables", Map.of(dimension, buildTableRows(groups, byModel)));
         result.put("boxplots", Map.of(dimension, buildBoxplotEntries(groups)));
         result.put("scatters", Map.of(dimension, buildScatterEntries(groups)));
         result.put("categories", Map.of(dimension, new ArrayList<>(groups.keySet())));
@@ -154,7 +156,7 @@ public class AgentPerformanceService {
             result.put("system_source_states",agg.systemSourceStates);
             result.put("unavailable_fields",List.of("ttftBoxplot"));
             result.put("ttftWindow","5m"); result.put("boxplots",Map.of());
-            if ("llm".equals(dimension)) result.put("usageByIntent", intentUsageRows(agg));
+            if (byModel) result.put("usageByIntent", intentUsageRows(agg));
         }
         return result;
     }
@@ -223,11 +225,11 @@ public class AgentPerformanceService {
     // ==================== 聚合核心 ====================
 
     private Aggregates computeAggregates(Instant from, Instant to, com.observability.security.SystemQueryScope scope) {
-        return computeAggregates(from, to, scope, false);
+        return computeAggregates(from, to, scope, false, false);
     }
 
     private Aggregates computeAggregates(Instant from, Instant to, com.observability.security.SystemQueryScope scope,
-                                          boolean includeIntent) {
+                                          boolean includeIntent, boolean tokenOnly) {
         Aggregates agg = new Aggregates();
         Set<String> callSystems = new HashSet<>();
         Map<List<String>, Set<String>> traceIntents = includeIntent && scope != null && sessionTurns != null
@@ -239,7 +241,7 @@ public class AgentPerformanceService {
         // 且模型名被误分进 agent 维度（"Agent TAB 出现 sensenova-6.8-flash-lite" 的来源）。
         try {
             List<SpanEntity> spans = scope==null ? spanRepository.findByStartTimeBetweenOrderByStartTimeDesc(from,to)
-                    : spanRepository.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(scope.readableSystemKeys(),from,to);
+                    : spanRepository.findModelAnalyticsSpans(scope.readableSystemKeys(),from,to);
             if (scope != null) spans = AuxModelSummaryService.windowSpans(spans, from, to);
             Map<String, SpanEntity> bySpan = new LinkedHashMap<>();
             for (SpanEntity span : spans) {
@@ -354,8 +356,15 @@ public class AgentPerformanceService {
         fillTokenTotals(agg, from, to, "llm.token.input", true);
         fillTokenTotals(agg, from, to, "llm.token.output", false);
         } else {
-            for(String id:List.of("RUN-011","RUN-012")) {
-            var sourceResult=scopedMetrics.query(id,from,to,"5m",scope);agg.sourceStates.put(id,sourceResult.status().name());
+            // Token-only requests need metric fallback only for systems without model spans.
+            var metricScope = scope;
+            if (tokenOnly) {
+                var remaining = new java.util.TreeSet<>(scope.readableSystemKeys());
+                remaining.removeAll(callSystems);
+                metricScope = new com.observability.security.SystemQueryScope(scope.requestedSystemKey(), remaining);
+            }
+            if (!metricScope.visibleSystemKeys().isEmpty()) for(String id:List.of("RUN-011","RUN-012")) {
+            var sourceResult=scopedMetrics.query(id,from,to,"5m",metricScope);agg.sourceStates.put(id,sourceResult.status().name());
             agg.systemSourceStates.put(id,sourceResult.sourceStates());
             for(MetricsAgg row:scopedMetrics.rows(sourceResult)) {
                 // A rolling metric bucket cannot identify an individual call. Choose the source
@@ -374,6 +383,10 @@ public class AgentPerformanceService {
                             id, row.getValue().longValue());
                 }
             }
+            }
+            if (tokenOnly) {
+                agg.byModel.values().forEach(g -> g.scoped=true);
+                return agg;
             }
             var ttftResult=scopedMetrics.query("RUN-004",from,to,"5m",scope);agg.sourceStates.put("RUN-004",ttftResult.status().name());
             agg.systemSourceStates.put("RUN-004",ttftResult.sourceStates());
@@ -856,6 +869,8 @@ public class AgentPerformanceService {
 
     private String extractFromAttrs(String attrsJson, String key) {
         if (attrsJson == null || attrsJson.isBlank()) return null;
+        // Avoid reparsing a large attribute blob for absent optional tags. Escaped keys need Jackson.
+        if (!attrsJson.contains(key) && !attrsJson.contains("\\u")) return null;
         try {
             var value = objectMapper.readTree(attrsJson).get(key);
             return value == null || !value.isValueNode() || value.isNull() ? null : value.asText();

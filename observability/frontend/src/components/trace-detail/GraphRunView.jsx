@@ -4,7 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
-  graphPathPoints, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
+  graphPathPoints, terminalRail, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
   separateReversedGraphPorts,
 } from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -117,7 +117,7 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
     const { serial } = partitionSerialStub(node.llmBranches || []);
     const stub = serialStubGroup(node, serial.length)?.group;
     const path = endJoinPathAvoiding(node, stub, x, cy);
-    return routeAroundGraphBoxes(path, node, capsule, obstacles, i);
+    return terminalRail(path, node, capsule, obstacles, i);
   });
   const paths = endRoutes.map((route, i) => {
     const node = terminals[i];
@@ -1031,6 +1031,7 @@ function absentNodeLabel(tvd, nodeId, owner) {
 
 function nodeKind(item) {
   if (item.isRouter) return 'router';
+  if (item.isLayerEntry && item.span?.type === 'llm') return 'llm';
   if (item.isOrch) return 'agent';
   if (item.span?.attributes?.['ai.orchestration.stage'] === 'dispatch') return 'agent';
   if (item.isLayerEntry || (item.span && isLayerEntrySpan(item.span))) return 'layer';

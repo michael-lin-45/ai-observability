@@ -150,10 +150,24 @@ describe('无业务图的银行请求路由顺序', () => {
     const request = { ...input, operationName: 'POST /api/bank/chat', spanKind: 'HTTP' };
     const handler = { ...context, spanId: 'handoff', operationName: 'L1-ChatService',
       attributes: { 'routing.mode': 'keyword_handoff', intent: 'CHAT' } };
-    const container = openRoute(request, [handler, domain]);
+    const container = openRoute(request, [handler, { ...domain, attributes: { intent: 'CHAT', 'routing.mode': 'llm_fallback' } }]);
     expect(routingEdges(container)).toEqual([['request', 'L0-DomainRouter'], ['L0-DomainRouter', 'L1-ChatService']]);
     expect(screen.getByText('人工客服指引')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /L1-SubGraphRouter/ })).not.toBeInTheDocument();
+  });
+
+  test('流式聊天仅连接同一入口下先后执行的路由与回答，保留路由的嵌套模型', () => {
+    const request = { ...input, operationName: 'POST /api/chat/stream', spanKind: 'HTTP' };
+    const gateway = { ...domain, spanId: 'gateway', operationName: 'gateway.forward', spanKind: 'OTHER' };
+    const inner = { ...request, spanId: 'inner', parentSpanId: 'gateway' };
+    const stage = { ...domain, operationName: 'domain', parentSpanId: 'inner', startEpochMs: 100, durationMs: 25,
+      attributes: { 'ai.orchestration.stage': 'domain' } };
+    const response = { ...llm, parentSpanId: 'inner', startEpochMs: 130, durationMs: 20,
+      attributes: { 'ai.control.layer': 'CHAT', 'gen_ai.request.model': 'answer-model' } };
+    const container = openRoute(request, [gateway, inner, stage], [response, { ...llm, spanId: 'nested', parentSpanId: 'domain' }]);
+    expect(routingEdges(container)).toHaveLength(2);
+    expect(container.querySelector('[data-span-id="call"]')).toHaveAttribute('data-kind', 'llm');
+    expect(screen.getByRole('button', { name: /qwen-test/ })).toBeInTheDocument();
   });
 
   test('未支持的闲聊保留三段路由和模型', () => {

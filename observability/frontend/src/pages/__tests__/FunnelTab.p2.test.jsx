@@ -163,7 +163,7 @@ test('真实会话分布和已校验回执始终可见，诊断开关只增减�
   const cards = within(screen.getByTestId('business-overview'));
   const pair = cards.getByTestId('business-kpi-BUS-007').parentElement;
   expect(pair).toContainElement(cards.getByTestId('business-kpi-BUS-008'));
-  expect(pair.previousElementSibling).toContainElement(cards.getByTestId('business-kpi-USG-006'));
+  expect(pair).toContainElement(cards.getByTestId('business-kpi-USG-006'));
   expect(within(screen.getByTestId('insight-demo-receipts')).getByText('查询回执')).toBeInTheDocument();
   expect(screen.queryByTestId('funnel-settle-waiting')).not.toBeInTheDocument();
   act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));

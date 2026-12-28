@@ -92,6 +92,24 @@ export function routeAroundGraphBoxes(d, from, to, boxes, lane = 0) {
   return best ? svgPath(best) : d;
 }
 
+// Treat the gaps inside a stack of model/tool calls as part of the stack.
+export function terminalRail(path, node, capsule, boxes, lane) {
+  const startX = node.x + node.w;
+  const tip = capsule.x - 6;
+  const cy = capsule.y + capsule.h / 2;
+  const mid = node.y + node.h / 2;
+  const between = boxes.filter(box => box.x >= startX && box.x < tip);
+  if (between.some(box => box.y < mid && box.y + box.h > mid)
+      || (between.some(box => box.y + box.h <= mid) && between.some(box => box.y >= mid))) {
+    const x = startX + 10;
+    const y = Math.max(mid, ...between.map(box => box.y + box.h)) + 14 + 6 * lane;
+    const bus = tip - 12;
+    const detour = [[startX, mid], [x, mid], [x, y], [bus, y], [bus, cy], [tip, cy]];
+    if (bus > x && !pathHits(detour, boxes)) return svgPath(detour);
+  }
+  return routeAroundGraphBoxes(path, node, capsule, boxes, lane);
+}
+
 function segments(points) {
   return points.slice(1).map((end, i) => [points[i], end]);
 }

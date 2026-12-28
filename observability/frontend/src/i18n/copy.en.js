@@ -821,6 +821,7 @@ export const additionalPhrases = {
     'Not available',
   '较上一步转化率':
     'Conversion from previous step',
+  'Skill 加载/解析失败率': 'Skill load/parse failure rate',
   '产品购买明细':
     'Product purchase details',
   '按同一批推荐轮次去重统计：一轮推荐展示多个产品也只记 1 次。':

@@ -70,6 +70,16 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
             """)
     List<Object[]> insightRouteAgentSpans(@Param("systems") List<String> systems,
             @Param("traces") List<String> traces, org.springframework.data.domain.Pageable limit);
+    @Query("""
+            select new com.observability.model.SpanEntity(s.id, s.traceId, s.spanId, s.parentSpanId,
+                s.serviceName, s.systemKey, s.operationName, s.kind, s.startTime, s.endTime,
+                s.durationMs, s.clockSkewReason, s.statusCode, s.attributes)
+            from SpanEntity s where s.systemKey in :systems and s.startTime between :from and :to
+            order by s.startTime desc
+            """)
+    List<SpanEntity> findModelAnalyticsSpans(@Param("systems") Collection<String> systems,
+            @Param("from") Instant from, @Param("to") Instant to);
+
     List<SpanEntity> findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(Collection<String> systems,Instant from,Instant to);
 
     @Query(value="SELECT start_time, operation_name, status_code, attributes, system_key FROM spans "

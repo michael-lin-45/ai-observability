@@ -283,7 +283,7 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
 const KPI_SPECS = [
   { metricId: 'REL-016', label: '服务入口请求', kindLabel: '计数', bg: '#f0f5ff' },
   { metricId: 'REL-005', label: '服务异常报错率', kindLabel: '错误率', bg: '#fff2f0' },
-  { metricId: 'REL-018', label: '模型异常报错率', kindLabel: '错误率', bg: '#fff7e6' },
+  { metricId: 'AGT-019', label: 'Skill 加载/解析失败率', kindLabel: '错误率', bg: '#fff7e6' },
   { metricId: 'QLT-011', label: '检索空结果占比', kindLabel: '占比', bg: '#f9f0ff' },
 ];
 
@@ -292,7 +292,7 @@ const SOURCE_GROUPS = [
   {
     key: 'service',
     title: '外部服务',
-    metricIds: ['REL-016', 'REL-005', 'REL-018'],
+    metricIds: ['REL-016', 'REL-005', 'AGT-019'],
     note: '服务与模型的请求量与错误率分别来自各自合同；错误率是比值，不与请求量相加。',
   },
   {
@@ -320,7 +320,7 @@ const METRIC_COLUMN = {
 const SOURCE_LABEL = {
   'REL-016': '外部服务 · 请求量',
   'REL-005': '外部服务 · 错误率',
-  'REL-018': '模型服务 · 错误率',
+  'AGT-019': 'Skill 加载/解析失败率',
   'RUN-006': 'RAG · 检索',
   'RUN-007': 'RAG · 重排',
   'RUN-008': 'RAG · 检索总耗时',
