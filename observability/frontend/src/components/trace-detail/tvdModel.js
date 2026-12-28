@@ -883,20 +883,34 @@ function selectChatRoutingPath(trace) {
   if (systems.size > 1 || spans.some(span => String(span.spanKind || '').toUpperCase() === 'GRAPH_NODE')) return null;
 
   const children = spans.filter(span => span.parentSpanId === input.spanId);
-  const childrenByName = new Map(children.map(span => [span.operationName, span]));
-  if (childrenByName.size !== children.length) return null;
+  // A second domain decision may follow a failed slot continuation. Preserve both span identities.
+  const fallback = children.find(span => span.operationName === 'L0-DomainRouter'
+    && span.attributes?.['routing.mode'] === 'llm_fallback');
+  const primary = children.filter(span => span !== fallback);
+  const childrenByName = new Map(primary.map(span => [span.operationName, span]));
+  if (childrenByName.size !== primary.length) return null;
   const domain = childrenByName.get('L0-DomainRouter');
   const context = childrenByName.get('L1-ContextRouter');
   const subgraph = childrenByName.get('L1-SubGraphRouter');
   const chat = childrenByName.get('L1-ChatService');
-  if (!domain || (domain.attributes?.['routing.domain'] || domain.attributes?.intent) !== 'CHAT') return null;
+  const decision = (span, key) => span?.attributes?.[key] || span?.attributes?.intent;
+  if (!domain || decision(fallback || domain, 'routing.domain') !== 'CHAT') return null;
 
   const handoffHandler = chat?.attributes?.['routing.mode'] === 'keyword_handoff';
+  const unresolved = decision(subgraph, 'routing.intent') === 'UNKNOWN';
   let stages;
-  if (handoffHandler && children.length === 2) {
+  if (fallback) {
+    stages = [domain, context, subgraph, fallback];
+    if (children.length !== 4 || domain.attributes?.['routing.mode'] !== 'slot_fill'
+        || decision(context, 'routing.decision') !== 'SWITCH' || !unresolved
+        || !stages.every((stage, i) => Number.isFinite(stage.startEpochMs)
+          && (!i || stage.startEpochMs >= stages[i - 1].startEpochMs))
+        || fallback.startEpochMs < subgraph.startEpochMs + subgraph.durationMs - 1) return null;
+  } else if (handoffHandler && children.length === 2) {
     stages = [domain, chat];
-  } else if (children.length === (handoffHandler ? 4 : 3) && context?.attributes?.['routing.decision'] === 'SWITCH'
-      && subgraph && (handoffHandler || input.attributes?.intent === 'CHAT')) {
+  } else if (children.length === (handoffHandler ? 4 : 3) && decision(context, 'routing.decision') === 'SWITCH'
+      && subgraph && (handoffHandler || input.attributes?.intent === 'CHAT'
+        || (unresolved && input.attributes?.intent === 'UNSUPPORTED'))) {
     stages = handoffHandler ? [domain, context, subgraph, chat] : [domain, context, subgraph];
   } else {
     return null;

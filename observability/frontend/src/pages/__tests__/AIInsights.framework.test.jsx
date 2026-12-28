@@ -1036,7 +1036,7 @@ describe('AI Insights framework-agnostic behavior', () => {
     renderViewerInsights('/insight?tab=token');
 
     const totals = await screen.findByTestId('insight-token-window-total');
-    expect(Array.from(totals.querySelectorAll('.ix-observation strong'), value => value.textContent)).toEqual(numbers);
+    expect(Array.from(totals.querySelectorAll('.ix-kpi .ix-kpi__value'), value => value.textContent)).toEqual(numbers);
     expect(Boolean(within(totals).queryByText('模型调用仅记录了部分用量，合计暂不可用。'))).toBe(partial);
     expect(Boolean(within(totals).queryByTestId('insight-token-direction-mix'))).toBe(!partial);
   });

@@ -200,6 +200,17 @@ export function InsightTrend({ title, observations, labels, unit, testId, window
   );
 }
 
+export function InsightOverviewCards({ entries }) {
+  return <div className="ix-kpis ix-kpis--compact ix-kpis--3col">
+    {entries.map(([label, value, accent]) => (
+      <div className="ix-kpi" key={label} style={{ '--ix-accent': accent }}>
+        <div className="ix-kpi__top"><span className="ix-kpi__label">{phrase(label)}</span></div>
+        <div className="ix-kpi__value">{value == null ? '—' : formatMetricValue(value)}</div>
+      </div>
+    ))}
+  </div>;
+}
+
 export function InsightIntentUsage({ rows }) {
   if (!rows?.length) return null;
   const intentLabels = readableIntentLabels(rows.map(row => row.intent ?? ''), false);
@@ -304,8 +315,9 @@ export function InsightCallLedger({
     <span className="ix-chart-note">{phrase('已记录调用 {0} 次', [formatMetricValue(count)])}</span>
   }>
     <InsightComposition title="全部调用类型分布" parts={callMix} testId="insight-call-mix" />
-    <div className="ix-segments" role="group" aria-label={phrase('调用类型')}>
+    <div className="ix-subtabs ix-dimension-toolbar" role="group" aria-label={phrase('调用类型')}>
       {callKinds.map(kind => <button key={kind} type="button" aria-pressed={selected === kind}
+        className={`ix-subtab ix-perf-dimension${selected === kind ? ' ix-subtab--active' : ''}`}
         onClick={() => {
           if (kind !== selected) (onCallTypeChange || setLocalType)(kind);
         }}>{kind === 'all' ? phrase('全部') : kind}</button>)}

@@ -8,7 +8,7 @@ import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import useInsightPerformance from '../hooks/useInsightPerformance';
 import { tokenSourceReconciliation } from './tokenSources';
 import { InsightComposition, InsightTokenDistribution } from '../components/InsightEvidencePanels';
-import { InsightIntentUsage, InsightTrend } from '../components/InsightDataPanels';
+import { InsightOverviewCards, InsightIntentUsage, InsightTrend } from '../components/InsightDataPanels';
 import InsightPerformanceTable from '../components/InsightPerformanceTable';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
 import useGlobalRefresh from '../hooks/useGlobalRefresh';
@@ -272,14 +272,13 @@ function TokenCostTab({ active = true } = {}) {
       <Spin spinning={pending}>
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
-          {modelTotals && <Panel title="所选时段模型用量" testId="insight-token-window-total">
-            <div className="ix-observations">
-              {[['输入 Token', 'inputTokens'], ['输出 Token', 'outputTokens'], ['合计 Token', 'totalTokens']]
-                .map(([label, key]) => <div className="ix-observation" key={key}>
-                  <div>{phrase(label)}</div>
-                  <strong>{formatMetricValue(modelTotals[key])}</strong>
-                </div>)}
-            </div>
+          {modelTotals && <section data-testid="insight-token-window-total">
+            <h3 className="ix-perf-overview-title">{phrase('所选时段模型用量')}</h3>
+            <InsightOverviewCards entries={[
+              ['输入 Token', modelTotals.inputTokens, '#3975b7'],
+              ['输出 Token', modelTotals.outputTokens, '#16877f'],
+              ['合计 Token', modelTotals.totalTokens, '#7754bc'],
+            ]} />
             {modelTotals.totalTokens === modelTotals.inputTokens + modelTotals.outputTokens && (
               <InsightComposition title="输入与输出占比" testId="insight-token-direction-mix" showCounts={false} parts={[
                 { label: '输入 Token', value: modelTotals.inputTokens, color: '#3975b7' },
@@ -289,7 +288,7 @@ function TokenCostTab({ active = true } = {}) {
             <p className="ix-chart-note">{phrase(partialModelTotals
               ? '模型调用仅记录了部分用量，合计暂不可用。'
               : '按模型调用记录累计')}</p>
-          </Panel>}
+          </section>}
           {diagnostics && allStale && !error && <Alert
             data-testid="token-stale-banner"
             type="warning"

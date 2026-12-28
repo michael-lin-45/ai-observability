@@ -156,6 +156,25 @@ describe('无业务图的银行请求路由顺序', () => {
     expect(screen.queryByRole('button', { name: /L1-SubGraphRouter/ })).not.toBeInTheDocument();
   });
 
+  test('未支持的闲聊保留三段路由和模型', () => {
+    const container = openRoute({ ...input, attributes: { intent: 'UNSUPPORTED' } },
+      [domain, context, { ...subgraph, attributes: { 'routing.intent': 'UNKNOWN' } }], [llm]);
+    expect(routingEdges(container)).toHaveLength(3);
+    expect(screen.getByRole('button', { name: /qwen-test/ })).toBeInTheDocument();
+  });
+
+  test('槽位续接未命中后再次判域，按实例保留末尾的 L0', () => {
+    const container = openRoute({ ...input, attributes: {} }, [
+      { ...domain, spanId: 'retry', startEpochMs: 3000, attributes: { intent: 'CHAT', 'routing.mode': 'llm_fallback' } },
+      { ...domain, startEpochMs: 1, attributes: { intent: 'WEALTH', 'routing.mode': 'slot_fill' } },
+      { ...context, startEpochMs: 22, attributes: { intent: 'SWITCH' } },
+      { ...subgraph, startEpochMs: 22, attributes: { intent: 'UNKNOWN' } },
+    ], [llm, { ...llm, spanId: 'other', parentSpanId: 'retry' }]);
+    expect(routingEdges(container)).toHaveLength(4);
+    expect(routingEdges(container)[3]).toEqual(['L1-SubGraphRouter', 'L0-DomainRouter']);
+    expect(screen.getAllByRole('button', { name: /qwen-test/ })).toHaveLength(2);
+  });
+
   test('缺少合法 SWITCH 证据时仍展示原始父子调用', () => {
     const follow = { ...context, attributes: { 'routing.decision': 'FOLLOW' } };
     const container = openRoute(input, [domain, follow, subgraph], [llm]);

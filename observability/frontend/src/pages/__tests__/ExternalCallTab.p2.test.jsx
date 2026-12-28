@@ -330,6 +330,8 @@ test.each([false, true])('外部调用默认聚焦调用明细与 RAG 链路，�
   await waitSettled('external-tab');
 
   expect(within(screen.getByTestId('insight-call-ledger')).getByText('已记录调用 3 次')).toBeVisible();
+  const overview = screen.getByTestId('external-call-overview');
+  expect(Array.from(overview.querySelectorAll('.ix-kpi__value'), el => el.textContent)).toEqual(['3', '3', '0']);
   expect(screen.queryByTestId('external-kpis')).not.toBeInTheDocument();
   expect(screen.queryByTestId('external-stale-banner')).not.toBeInTheDocument();
 });

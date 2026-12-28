@@ -110,7 +110,7 @@ test('低样本新鲜值作为线索，历史值和无样本不进入该区', ()
   });
 });
 
-test('默认保留低样本观测值，隐藏技术说明及无权使用的下钻', () => {
+test('默认隐藏低样本观测区，诊断开关不改变样本门禁', () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   hook.value = governed({ coverage: [
     { metricId: 'RUN-001', displayName: '会话耗时', queryStatus: 'FRESH', ruleStatus: 'SAMPLE_BELOW_MINIMUM',
@@ -120,17 +120,10 @@ test('默认保留低样本观测值，隐藏技术说明及无权使用的下�
     <InsightGovernedFindings />
   </AuthContext.Provider>);
 
-  const clues = screen.getByTestId('governed-low-sample');
-  expect(clues).toHaveTextContent('样本量不足，暂无法判断是否异常。');
-  expect(clues).toHaveTextContent('会话耗时');
-  expect(clues).toHaveTextContent('0 ms');
-  expect(clues).toHaveTextContent('样本 4');
-  expect(clues).not.toHaveTextContent('RUN-001');
-  expect(clues).not.toHaveTextContent('距规则门禁');
-  expect(within(clues).queryByRole('link', { name: '查看指标' })).not.toBeInTheDocument();
+  expect(screen.queryByTestId('governed-low-sample')).not.toBeInTheDocument();
 });
 
-test('当前异常的优先行动建议排在样本不足的观测之前', () => {
+test('默认仅显示当前异常，低样本不干扰行动建议', () => {
   setObsDisplayOptions({ showInsightDiagnostics: false });
   hook.value = governed({
     topInsights: [{
@@ -144,10 +137,9 @@ test('当前异常的优先行动建议排在样本不足的观测之前', () =>
   render(<InsightGovernedFindings />);
 
   const priority = screen.getByTestId('governed-current');
-  const observations = screen.getByTestId('governed-low-sample');
+  const observations = screen.queryByTestId('governed-low-sample');
   expect(priority).toHaveTextContent('首 Token 延迟越阈');
-  expect(observations).toHaveTextContent('会话耗时');
-  expect(priority.compareDocumentPosition(observations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(observations).not.toBeInTheDocument();
 });
 
 test('当前异常下钻保留证据窗，历史参考入口可聚焦并沿用原指标链接', () => {

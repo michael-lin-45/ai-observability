@@ -4,7 +4,7 @@ import Button from 'antd/es/button';
 import Spin from 'antd/es/spin';
 import { useInsightSnapshot } from '../context/InsightSnapshotContext';
 import { useAuth } from '../security/AuthContext';
-import { InsightCallLedger, InsightTrend } from '../components/InsightDataPanels';
+import { InsightOverviewCards, InsightCallLedger, InsightTrend } from '../components/InsightDataPanels';
 import InsightRagPanel, { ragScopeLabel } from '../components/InsightRagPanel';
 import { Panel } from '../components/insightPresentation';
 import useInsightTabSlice from '../hooks/useInsightTabSlice';
@@ -115,6 +115,10 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
   // 服务入口请求/服务异常报错率/模型异常报错率已统一归入「Agent 性能」全链路运行概览；外部调用默认聚焦调用明细与 RAG 链路
   const displayedKpis = diagnostics ? kpis : [];
   const calls = slice?.observations?.calls;
+  const records = Array.isArray(calls) ? calls : [];
+  const recorded = records.filter(row => row.outcomes > 0);
+  const sum = (rows, key) => rows.length && rows.every(row => Number.isFinite(row[key]))
+    ? rows.reduce((total, row) => total + row[key], 0) : null;
   const verdict = pending ? 'pending' : ruleDefined > 0 ? 'auto' : 'none';
   const kpisWithValues = displayedKpis.map(({ row }) => row).filter(row => row?.hasValue);
   const allStale = !pending && kpisWithValues.length > 0
@@ -193,7 +197,15 @@ function ExternalCallTab({ active = true, callType, onCallTypeChange, callPage, 
             不再逐块手写 `marginBottom: 16` —— 漏一处就会出现「有的挤、有的空」。 */}
         <div className="ix-stack">
           {/* ── ② 关键量：逐项标量纲，不拼同一分母 ── */}
-          {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis ix-kpis--compact">
+          {!diagnostics && records.length > 0 && <section data-testid="external-call-overview">
+            <h3 className="ix-perf-overview-title">{phrase('外部调用概览')}</h3>
+            <InsightOverviewCards entries={[
+              ['累计调用次数', sum(records, 'calls'), '#3975b7'],
+              ['已记录成功次数', sum(recorded, 'succeeded'), '#16877f'],
+              ['已记录失败次数', sum(recorded, 'failed'), '#d97706'],
+            ]} />
+          </section>}
+          {displayedKpis.length > 0 && <div data-testid="external-kpis" className="ix-kpis ix-kpis--compact ix-kpis--3col">
             {displayedKpis.map((kpi) => (
               <InsightSliceKpiCard
                 key={kpi.metricId}
