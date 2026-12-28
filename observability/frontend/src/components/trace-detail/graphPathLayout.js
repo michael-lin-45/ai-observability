@@ -376,3 +376,38 @@ export function separateReversedGraphPorts(edges, nodes, boxes, endRoutes = []) 
     return { ...edge, d: svgPath(points) };
   });
 }
+
+// Routing may add detours after node layout. Fit the final geometry, leaving
+// cross-cluster connectors and the external END capsule outside the frame.
+export function fitGraphClusters(clusters, { obstacles, routedEdges, end }) {
+  return clusters.map(box => {
+    const members = new Set();
+    let left = box.x, top = box.y, right = box.x + box.w, bottom = box.y + box.h;
+    const include = (x, y) => {
+      left = Math.min(left, x - 12);
+      top = Math.min(top, y - 20);
+      right = Math.max(right, x + 12);
+      bottom = Math.max(bottom, y + 20);
+    };
+    obstacles.forEach((n, i) => {
+      if (n.owner == null && n.x + n.w / 2 >= box.x && n.x + n.w / 2 <= box.x + box.w
+          && n.y + n.h / 2 >= box.y && n.y + n.h / 2 <= box.y + box.h) members.add(i);
+      if (!members.has(n.owner ?? i)) return;
+      include(n.x, n.y);
+      include(n.x + n.w, n.y + n.h);
+    });
+    for (const edge of routedEdges) {
+      if (members.has(edge.from) && members.has(edge.to)) {
+        graphPathPoints(edge.d).forEach(([x, y]) => include(x, y));
+      }
+    }
+    for (const join of end?.joins || []) {
+      if (!members.has(join.from)) continue;
+      for (const [x, y] of graphPathPoints(join.d).slice(0, -1)) {
+        if (x <= box.x + box.w || clusters.length === 1) include(x, y);
+      }
+    }
+    if (end && end.x >= box.x + box.w) right = Math.min(right, end.x - 6);
+    return { ...box, x: left, y: top, w: right - left, h: bottom - top };
+  });
+}

@@ -665,7 +665,7 @@ export function buildTvdTrace(trace, opts = {}) {
     }
   }
 
-  const routingPath = runCanvas === 'collected' ? selectChatRoutingPath(trace) : null;
+  const routingPath = runCanvas === 'collected' ? selectRoutingPath(trace) : null;
   if (routingPath) {
     tvd.runCanvas = 'routing';
     tvd.routingPath = routingPath;
@@ -879,8 +879,8 @@ export function selectRunCanvas(trace) {
   return 'collected';
 }
 
-/** Ordered, collected bank routing stages for a graphless CHAT request. */
-function selectChatRoutingPath(trace) {
+/** Ordered routing stages observed before a workflow, including early termination. */
+function selectRoutingPath(trace) {
   const spans = trace.collectedSpans;
   if (trace.graphDefinitionUnavailableReason || spans.some(isCollectedGraphRun)) return null;
   const byId = new Map(spans.map(span => [span?.spanId, span]));
@@ -929,7 +929,24 @@ function selectChatRoutingPath(trace) {
   const subgraph = childrenByName.get('L1-SubGraphRouter');
   const chat = childrenByName.get('L1-ChatService');
   const decision = (span, key) => span?.attributes?.[key] || span?.attributes?.intent;
-  if (!domain || decision(fallback || domain, 'routing.domain') !== 'CHAT') return null;
+  if (!domain) return null;
+  const routeDomain = decision(fallback || domain, 'routing.domain');
+  const contextDecision = decision(context, 'routing.decision');
+  // These are siblings in OTLP. Only connect known stages with consistent
+  // decisions and timing. A failed decision still represents an executed stage.
+  const continuation = children.length === 2 && contextDecision === 'FOLLOW';
+  const stopped = children.length === 3 && contextDecision === 'SWITCH' && subgraph
+    && (decision(subgraph, 'routing.intent') === 'UNKNOWN' || isErrSpan(subgraph));
+  if (!fallback && routeDomain && (continuation || stopped)) {
+    const stages = continuation ? [domain, context] : [domain, context, subgraph];
+    if (stages.every((s, i) => collectedKind(s) === 'agent' && Number.isFinite(s.startEpochMs)
+        && (!i || s.startEpochMs >= stages[i-1].startEpochMs + stages[i-1].durationMs - 1))) {
+      const ids = new Set(stages.map(s => s.spanId));
+      const llmCalls = spans.filter(s => ids.has(s.parentSpanId) && collectedKind(s) === 'llm');
+      return { input, stages, llmCalls, handoff: false };
+    }
+  }
+  if (routeDomain !== 'CHAT') return null;
 
   const handoffHandler = chat?.attributes?.['routing.mode'] === 'keyword_handoff';
   const unresolved = decision(subgraph, 'routing.intent') === 'UNKNOWN';

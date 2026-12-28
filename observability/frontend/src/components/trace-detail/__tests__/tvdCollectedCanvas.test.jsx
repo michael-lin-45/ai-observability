@@ -189,6 +189,32 @@ describe('无业务图的银行请求路由顺序', () => {
     expect(screen.getAllByRole('button', { name: /qwen-test/ })).toHaveLength(2);
   });
 
+  test('续办仅展示已执行的两级路由，不合成购买子图', () => {
+    const first = { ...domain, startEpochMs: 12, attributes: { 'routing.domain': 'WEALTH' } };
+    const follow = { ...context, startEpochMs: 12, attributes: { 'routing.decision': 'FOLLOW' } };
+    const ui = openRoute({ ...input, attributes: { intent: 'wealth_purchase' } }, [follow, first],
+      [{ ...llm, parentSpanId: 'context' }]);
+    expect(routingEdges(ui)).toEqual([['request', 'L0-DomainRouter'], ['L0-DomainRouter', 'L1-ContextRouter']]);
+    expect(screen.getByRole('button', { name: /qwen-test/ })).toHaveAttribute('data-llm', '2-0');
+  });
+
+  test('失败的子图路由仍可按实际顺序查看', () => {
+    const request = { ...input, operationName: 'POST /api/bank/chat', spanKind: 'HTTP', attributes: {} };
+    const ui = openRoute(request, [
+      { ...domain, startEpochMs: 1, attributes: { intent: 'WEALTH' } },
+      { ...context, startEpochMs: 2 },
+      { ...subgraph, startEpochMs: 3, statusCode: 'ERROR', attributes: { intent: 'UNKNOWN' } },
+    ], [llm]);
+    expect(routingEdges(ui)).toHaveLength(3);
+    expect(screen.getByRole('button', { name: /qwen-test/ })).toHaveAttribute('data-llm', '3-0');
+  });
+
+  test('上下文和领域路由并发时不合成续办顺序', () => {
+    openRoute(input, [{ ...domain, startEpochMs: 0, durationMs: 100 },
+      { ...context, startEpochMs: 10, attributes: { intent: 'FOLLOW' } }]);
+    expect(screen.getByTestId('tvd-collected-title')).toBeInTheDocument();
+  });
+
   test('缺少合法 SWITCH 证据时仍展示原始父子调用', () => {
     const follow = { ...context, attributes: { 'routing.decision': 'FOLLOW' } };
     const container = openRoute(input, [domain, follow, subgraph], [llm]);

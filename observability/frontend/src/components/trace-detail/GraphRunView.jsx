@@ -4,7 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { TVD_KIND, fmtD, fmtSpanDuration, ic } from './tvdTokens';
 import { snapshotGraphSvg } from './graphImageExport';
 import {
-  graphPathPoints, terminalRail, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
+  fitGraphClusters, graphPathPoints, terminalRail, routeAroundGraphBoxes, separateInteriorRail, separateGraphReturnRails, separateOpposingGraphPorts,
   separateReversedGraphPorts,
 } from './graphPathLayout';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -90,7 +90,8 @@ function edgePath(a, b) {
 
 function layoutCanvasPaths(items, edges, endAnchor, collected) {
   const nodes = items.map(item => collected ? { ...canvasBox(item), w: CALL_WIDTH } : canvasBox(item));
-  const satellites = nodes.flatMap((node) => atomicSatelliteRects(node, node.llmBranches || [], nodes, edges));
+  const satellites = nodes.flatMap((node, owner) =>
+    atomicSatelliteRects(node, node.llmBranches || [], nodes, edges).map(box => ({ ...box, owner })));
   const obstacles = [...nodes, ...satellites];
   const initialRoutes = edges.map((edge, i) => {
     const from = nodes[edge.from];
@@ -129,7 +130,7 @@ function layoutCanvasPaths(items, edges, endAnchor, collected) {
   });
   const joins = paths.map((d, i) => ({ from: terminals[i].idx, d }));
   const returns = separateGraphReturnRails(routedEdges, joins, obstacles);
-  return { obstacles, routedEdges: separateReversedGraphPorts(returns, nodes, obstacles, joins), end: { x, cy, paths } };
+  return { obstacles, routedEdges: separateReversedGraphPorts(returns, nodes, obstacles, joins), end: { x, cy, paths, joins } };
 }
 
 function computeGraphViewBox({ obstacles, routedEdges, end }, clusters) {
@@ -337,7 +338,7 @@ function RunModeCanvas({
   };
 
   /* ── 显示序列与边 ── */
-  const { items, edges, endAnchor, clusters, missingDefinition, hasFoldableClusters, prunedErrorHubs } = useMemo(() => {
+  const { items, edges, endAnchor, clusters: initialClusters, missingDefinition, hasFoldableClusters, prunedErrorHubs } = useMemo(() => {
     if (routingMode) {
       const { input, stages, llmCalls } = tvd.routingPath;
       const items = layoutItems([input, ...stages].map(raw => ({
@@ -557,6 +558,7 @@ function RunModeCanvas({
     () => layoutCanvasPaths(items, edges, endAnchor, collectedMode),
     [items, edges, endAnchor, collectedMode],
   );
+  const clusters = useMemo(() => fitGraphClusters(initialClusters, canvas), [initialClusters, canvas]);
   const showExtraCalls = routingMode || (graphMode && expandAtomic);
   const extraCalls = useMemo(() => showExtraCalls ? unplacedAiCalls(tvd, items) : [],
     [showExtraCalls, tvd, items]);
