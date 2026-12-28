@@ -49,6 +49,7 @@ test('多系统详情中任一系统越权，即使单字段伪称crm也不得�
   render(<TraceExplorerPage />);
   fireEvent.click(await screen.findByText('t0'));
   await screen.findByText(/链路不存在或无权访问/);
+  expect(screen.queryByText(/后端数据加载失败/)).not.toBeInTheDocument();
   expect(screen.queryByText('跨页下一条')).not.toBeInTheDocument();
 });
 

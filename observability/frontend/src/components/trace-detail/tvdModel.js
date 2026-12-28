@@ -1316,6 +1316,15 @@ function compareObservedSpanOrder(a, b) {
   return aOrder != null && bOrder != null ? aOrder - bOrder : 0;
 }
 
+export function matchedBusinessRuns(tvd, owner) {
+  const graph = owner || graphOverviewSpan(tvd);
+  const ownerSystem = resolveGraphSystemKey(graph, tvd);
+  const runId = graph?.graphRunId || graph?.attributes?.['graph.run.id'];
+  return (Array.isArray(tvd?.businessRuns) ? tvd.businessRuns : []).filter(run =>
+    run && ownerSystem && run.systemKey === ownerSystem && graph
+      && (runId ? run.runId === runId : run.definitionRef?.spanId === graph.id));
+}
+
 /**
  * Resolve the owning systemKey for a specific graph run span. Mixed-system traces
  * leave tvd.systemKey null, so per-span system metadata binds each run without

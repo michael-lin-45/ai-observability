@@ -15,7 +15,7 @@ import {
   partitionSerialStub, serialStubGroup, serialStubPad, stubGroupRoundTrip, stubSerialPath,
   atomicSatelliteRects, orderAtomicSatellites, atomicSatellitesOf,
   endJoinPathAvoiding, buildReplaySteps, displayDuration, graphOverviewSpan, isLayerEntrySpan,
-  GRAPH_GRID_X0, adjacentVisitHit, resolveGraphSystemKey, compactBoundaryNodesInDef,
+  GRAPH_GRID_X0, adjacentVisitHit, matchedBusinessRuns, compactBoundaryNodesInDef,
 } from './tvdModel';
 import { foldUnexecutedBranchClusters } from './graphSmartLayout';
 
@@ -901,15 +901,6 @@ function RunEvidenceSummary({ tvd }) {
       <div><dt>{phrase('已收到执行条数')}</dt><dd>{Array.isArray(executions) ? executions.length : phrase('未知')}</dd></div>
     </dl>
   );
-}
-
-function matchedBusinessRuns(tvd, owner) {
-  const graph = owner || graphOverviewSpan(tvd);
-  const ownerSystem = resolveGraphSystemKey(graph, tvd);
-  const runId = graph?.graphRunId || graph?.attributes?.['graph.run.id'];
-  return (Array.isArray(tvd?.businessRuns) ? tvd.businessRuns : []).filter(run =>
-    run && ownerSystem && run.systemKey === ownerSystem && graph
-      && (runId ? run.runId === runId : run.definitionRef?.spanId === graph.id));
 }
 
 function businessEdgeProofIds(tvd, a, b) {

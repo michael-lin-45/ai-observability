@@ -479,7 +479,7 @@ function TraceExplorerPage() {
           color: '#ff4d4f',
           fontSize: 12,
         }}>
-          {phrase('⚠ 后端数据加载失败，请检查后端服务 — ')}{phrase(error)}
+          {ready && error !== '链路不存在或无权访问' && phrase('⚠ 后端数据加载失败，请检查后端服务 — ')}{phrase(error)}
         </div>
       )}
 

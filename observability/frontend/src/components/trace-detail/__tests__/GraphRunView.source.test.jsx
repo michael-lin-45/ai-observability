@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { setActiveLocale } from '../../../i18n/locale';
 import GraphRunView from '../GraphRunView';
+import InspectorPanel from '../InspectorPanel';
 import { buildTvdTrace } from '../tvdModel';
 
 afterEach(() => { cleanup(); setActiveLocale('zh-CN'); });
@@ -14,10 +15,10 @@ const run = {
   })),
   nodes: ['a', 'b'].map(nodeId => ({ nodeId, state: 'OBSERVED' })), edges: [],
 };
-function view(businessRuns, visits = []) {
+function model(businessRuns, visits = []) {
   const children = visits.map(nodeId => ({ spanId: nodeId, parentSpanId: 'g', spanKind: 'GRAPH_NODE',
     nodeId, operationName: nodeId, durationMs: 10, children: [] }));
-  const tvd = buildTvdTrace({
+  return buildTvdTrace({
     traceId: 't', systemKey: 'mall', durationMs: 100, businessRuns,
     graphDefinition: JSON.stringify({ graphId: 'g', nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
       edges: [{ from: 'a', cond: { yes: 'b' } }, { from: 'b', to: 'a' }] }),
@@ -26,8 +27,28 @@ function view(businessRuns, visits = []) {
     waterfallSpans: [{ spanId: 'g', startOffsetMs: 0 },
       ...visits.map((spanId, i) => ({ spanId, startOffsetMs: 10 + 20 * i }))],
   });
-  return <GraphRunView tvd={tvd} onSelect={() => {}} executedOnly />;
 }
+function view(businessRuns, visits) {
+  return <GraphRunView tvd={model(businessRuns, visits)} onSelect={() => {}} executedOnly />;
+}
+
+test('the inspector labels the graph Span result separately from native partial success', () => {
+  const panel = businessRuns => {
+    const tvd = model(businessRuns);
+    const span = { ...tvd.byId.get('g'), statusCode: 'OK', outcome: 'OK' };
+    return <InspectorPanel tvd={tvd} span={span} activeTab="at" />;
+  };
+  const { rerender } = render(panel([run]));
+  const chip = () => screen.getByTestId('tvd-dmeta').querySelector('.tvd-chip');
+  expect(chip()).toHaveTextContent('Span 状态 · 成功');
+  rerender(panel([{ ...run, systemKey: 'other' }]));
+  expect(chip()).toHaveTextContent(/^成功$/);
+  rerender(panel([{ ...run, sourceStatus: null }]));
+  expect(chip()).toHaveTextContent(/^成功$/);
+  setActiveLocale('en-US');
+  rerender(panel([run]));
+  expect(chip()).toHaveTextContent('Span status · Success');
+});
 
 test('source steps and received rows stay independent of business success and visit order', () => {
   const { container } = render(view([run]));
