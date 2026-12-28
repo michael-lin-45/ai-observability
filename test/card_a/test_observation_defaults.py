@@ -18,6 +18,13 @@ class ObservationDefaultsTest(unittest.TestCase):
                 if key.endswith(('_ENDPOINT', '_URL')):
                     self.assertTrue(value.startswith(self.origin))
 
+    def test_bank_embedding_read_timeout(self):
+        for role in ('spring', 'rag', 'jw'):
+            key = 'RAG_ONLINE_EMBEDDING_TIMEOUT' if role == 'jw' else 'RAG_ONLINEEMBEDDINGTIMEOUT'
+            self.assertEqual(observation_environment(role, self.origin)[key], '30s')
+        card = observation_environment('card', self.origin, {'OTEL_SERVICE_NAME': 'domain'})
+        self.assertFalse(any(k.startswith('RAG_ONLINE') for k in card))
+
     def test_profile_specific_exporters(self):
         spring = observation_environment('spring', self.origin)
         self.assertEqual(spring['MANAGEMENT_OTLP_METRICS_EXPORT_URL'], self.origin + '/v1/metrics')

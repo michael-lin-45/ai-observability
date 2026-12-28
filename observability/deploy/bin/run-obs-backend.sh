@@ -20,4 +20,18 @@ if [[ -z "$expected" ]] || ! printf '%s  %s\n' "$expected" "$jar" | sha256sum -c
   echo 'Backend release verification failed' >&2
   exit 2
 fi
-exec java -Xms256m -Xmx768m -Dfile.encoding=UTF-8 -jar "$jar"
+# Only the Linux deployment reads this option. No eval or shell expansion.
+opts="${OBS_JVM_OPTS:--Xms256m -Xmx768m}"
+[[ "$opts" != *$'\n'* && "$opts" != *$'\r'* ]] || exit 2
+read -r -a jvm_opts <<< "$opts"
+heap_max=0
+for arg in "${jvm_opts[@]}"; do
+  if [[ "$arg" =~ ^-Xm[sx][1-9][0-9]*[mMgG]$ ]]; then
+    if [[ "$arg" == -Xmx* ]]; then ((heap_max+=1)); fi
+  elif [[ ! "$arg" =~ ^-XX:\+Use(G1|Parallel|Serial|Z)GC$ ]]; then
+    echo 'Invalid OBS_JVM_OPTS. See deploy/env/obs.env.example' >&2
+    exit 2
+  fi
+done
+if (( heap_max != 1 )); then echo 'OBS_JVM_OPTS must specify one -Xmx' >&2; exit 2; fi
+exec java "${jvm_opts[@]}" -Dfile.encoding=UTF-8 -jar "$jar"

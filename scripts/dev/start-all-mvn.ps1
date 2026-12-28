@@ -65,7 +65,7 @@ $Known    = @('obs-backend','spring-ai','shared-rag','jiuwen')   # 需要编译�
 
 $targets = if ($Only) {
     $Only.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }
-} else { $AllUnits }
+} else { $AllUnits | Where-Object { $_ -ne 'shared-rag' -or $env:JIUWEN_RAG_MODE -eq 'shared' } }
 $unknown = @($targets | Where-Object { $AllUnits -notcontains $_ })
 if ($unknown.Count -gt 0) { throw "未知单元：$($unknown -join ', ')" }
 

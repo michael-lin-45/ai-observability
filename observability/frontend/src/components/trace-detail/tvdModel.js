@@ -1654,6 +1654,20 @@ function parseValidatedGraphDefinition(raw, runSpan, tvd, graphId, graphRunId) {
   }
   if (!definitionObject || typeof definitionObject !== 'object' || Array.isArray(definitionObject)) return null;
   const parsed = parseGraphDefinition(typeof raw === 'string' ? raw : JSON.stringify(raw));
+  // Older anonymous StateGraph snapshots have an explicit null ID. Only bind a
+  // snapshot carried by this very run, never a fetched or cross-run definition.
+  if (parsed && graphId && graphRunId && definitionObject.graphId === null
+      && !Object.hasOwn(definitionObject, 'graph_id') && runSpan.attributes?.['graph.definition'] === raw
+      && runSpan.attributes['graph.id'] === graphId && runSpan.attributes['graph.run.id'] === graphRunId
+      && !matchedBusinessRunForSpan(runSpan, tvd, graphId, graphRunId)?.definitionRef?.contentHash) {
+    const visits = graphNodesOfRun(runSpan);
+    const ids = new Set(parsed.nodes.map(n => n.id));
+    if (visits.length && visits.every(node => ids.has(node.nodeId)
+        && node.graphId === graphId && node.graphRunId === graphRunId
+        && (!node.systemKey || !runSpan.systemKey || node.systemKey === runSpan.systemKey))) {
+      parsed.graphId = graphId;
+    }
+  }
   if (!parsed || !graphId || parsed.graphId !== graphId) return null;
   const ownerSystem = resolveGraphSystemKey(runSpan, tvd);
   if (definitionObject.system != null

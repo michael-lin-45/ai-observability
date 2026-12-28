@@ -212,7 +212,18 @@ describe('Trace detail selected nested graph canvas', () => {
     expect(screen.getByTestId('tvd-gsvg').querySelector('[data-nodeid="recommend_catalog"]')).not.toBeNull();
   });
 
+  test('anonymous inline snapshot belongs to its own run when all observed nodes agree', async () => {
+    const { graph_id, ...snapshot } = childDefinition;
+    render(<TraceDetailDrawer visible trace={traceWithChildDefinition({ ...snapshot, graphId: null })} onClose={() => {}} />);
+    fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
+    selectSpan(CHILD_GRAPH_SPAN_ID);
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', CHILD_GRAPH_ID));
+    expect(screen.queryByTestId('tvd-business-graph-status')).toBeNull();
+    expect(screen.getByTestId('tvd-gsvg').querySelectorAll('path.g-edge[data-from][data-to]')).toHaveLength(3);
+  });
+
   test.each([
+    ['anonymous with missing nodes', { graphId: null, nodes: [{ id: 'other' }], edges: [] }],
     ['missing', null],
     ['mismatched graph_id', { ...childDefinition, graph_id: 'bank.wealth.other.v1' }],
     ['conflicting graphId/graph_id aliases', { ...childDefinition, graphId: 'bank.wealth.other.v1' }],

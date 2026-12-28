@@ -6,7 +6,7 @@
 #
 # 覆盖 8 个单元（依赖序）：
 #   obs-backend(9090/9092) → otelcol(4317/4318) → spring-ai(8080)
-#   → shared-rag(18085) → jiuwen(18090) → obs-ui(8765) → ui-spring(5173) → ui-jiuwen(5187)
+#   → [JIUWEN_RAG_MODE=shared 时 shared-rag(18085)] → jiuwen(18090) → obs-ui(8765) → ui-spring(5173) → ui-jiuwen(5187)
 #
 # 用法：
 #   bash scripts/dev/start-all.sh              # 幂等启动（已在跑的跳过，不 kill 任何进程）
@@ -57,7 +57,9 @@ OBS_BUILD_DIR="${OBS_BUILD_DIR:-$ROOT/tmp/dev-run/build/obs-backend}"
 # 共享 RAG 用独立构建目录：与 8080 主实例同时跑 mvn 时共用一个 target 会互相覆盖 classes。
 SPRING_AI_RAG_BUILD_DIR="${SPRING_AI_RAG_BUILD_DIR:-$ROOT/tmp/dev-run/build/spring-ai-rag}"
 # SharedProductKnowledgeController 要求 [A-Za-z0-9_-]{24,}
-SHARED_RAG_TOKEN="${SHARED_RAG_TOKEN:?Missing required development credential}"
+JIUWEN_RAG_MODE="${JIUWEN_RAG_MODE:-local}"
+case "$JIUWEN_RAG_MODE" in local|shared) ;; *) echo 'JIUWEN_RAG_MODE must be local or shared' >&2; exit 2 ;; esac
+SHARED_RAG_TOKEN="${SHARED_RAG_TOKEN:-}"
 SPRING_AI_BUILD_DIR="${SPRING_AI_BUILD_DIR:-$ROOT/tmp/dev-run/build/spring-ai}"
 AGENT_JAR="${AGENT_JAR:-$ROOT/observability/opentelemetry-javaagent.jar}"
 ADAPTER="$ROOT/demo/mobile-bank-jiuwen-java/adapter"
@@ -117,7 +119,15 @@ port_pid() {
 }
 
 # 期望的单元清单，按依赖序
-UNITS=(obs-backend otelcol prometheus spring-ai shared-rag jiuwen obs-ui ui-spring ui-jiuwen)
+UNITS=(obs-backend otelcol prometheus spring-ai)
+if [[ "$JIUWEN_RAG_MODE" == shared || ",$ONLY," == *,shared-rag,* ]]; then
+  UNITS+=(shared-rag)
+  if [[ "$MODE" == start && ( -z "$ONLY" || ",$ONLY," == *,shared-rag,* || ",$ONLY," == *,jiuwen,* ) && ! "$SHARED_RAG_TOKEN" =~ ^[A-Za-z0-9_-]{24,}$ ]]; then
+    echo 'Set SHARED_RAG_TOKEN for shared RAG' >&2; exit 2
+  fi
+fi
+UNITS+=(jiuwen obs-ui ui-spring ui-jiuwen)
+say "Jiuwen RAG mode = $JIUWEN_RAG_MODE"
 primary_port() {
   case "$1" in
     obs-backend) echo "$OBS_PORT" ;;
@@ -200,7 +210,7 @@ startup_obs_backend() {
     SERVER_PORT="$OBS_PORT" MANAGEMENT_SERVER_PORT="$OBS_MGMT_PORT" \
     SPRING_DATASOURCE_URL="jdbc:h2:file:$OBS_DB;MODE=MySQL;DATABASE_TO_LOWER=TRUE" \
     MAVEN_OPTS="-Dfile.encoding=UTF-8" \
-    nohup mvn -o -Dobservability.build.dir="$OBS_BUILD_DIR" spring-boot:run \
+    nohup mvn -o -Dobservability.build.dir="$OBS_BUILD_DIR" -Dspring-boot.run.jvmArguments="-Xms128m -Xmx1280m -XX:+UseG1GC -XX:ActiveProcessorCount=4" spring-boot:run \
       > "$LOG_DIR/obs-backend.log" 2>&1 & echo $! > "$PID_DIR/obs-backend.pid" )
 }
 startup_otelcol() {
@@ -305,18 +315,23 @@ startup_jiuwen() {
   fi
   # RAG 共用：Jiuwen 的产品解读/推荐检索走 shared-rag 单元（Spring AI 应用第二实例，18085）。
   # 没起来就告警——jiuwen 本身能起，但 WEALTH_INTERPRET 的检索腿会降级（FALLBACK_HIT/ERROR）。
-  if ! probe shared-rag; then
+  local rag_args=(--workflow.bank.products.local=true) rag_token=""
+  if [[ "$JIUWEN_RAG_MODE" == shared ]]; then
+    rag_args=(--workflow.bank.products.local=false "--workflow.bank.shared-rag-url=http://127.0.0.1:$SHARED_RAG_PORT/internal/bank/product-knowledge")
+    rag_token="$SHARED_RAG_TOKEN"
+  fi
+  if [[ "$JIUWEN_RAG_MODE" == shared ]] && ! probe shared-rag; then
     say "警告：shared-rag($SHARED_RAG_PORT) 未就绪，Jiuwen 产品解读/RAG 检索将降级（可先 $0 --only shared-rag）"
   fi
   ( load_observation jw || exit 1
     WORKFLOW_BANK_ACCOUNT_DB="$ACCOUNT_DB" WORKFLOW_BANK_ACCOUNT_CUSTOMER="$CUSTOMER_ID" \
     WORKFLOW_BANK_INGEST_TOKEN="$OBS_INGEST_TOKEN" \
-    WORKFLOW_BANK_SHARED_RAG_TOKEN="$SHARED_RAG_TOKEN" \
+    WORKFLOW_BANK_SHARED_RAG_TOKEN="$rag_token" \
     WORKFLOW_BANK_MODEL_API_KEY="$JIUWEN_MODEL_KEY" \
     nohup java -jar "$JIUWEN_JAR" \
       --server.port="$JIUWEN_PORT" --server.address=127.0.0.1 \
       --workflow.bank.platform-base-url="http://127.0.0.1:$OBS_PORT" \
-      --workflow.bank.shared-rag-url="http://127.0.0.1:$SHARED_RAG_PORT/internal/bank/product-knowledge" \
+      "${rag_args[@]}" \
       --workflow.bank.owner-registered=true \
       --workflow.bank.input-execution.observation-enabled=true \
       --workflow.bank.otlp.endpoint="http://127.0.0.1:$OTEL_GRPC_PORT" \
@@ -371,6 +386,7 @@ if [ "$MODE" = "check" ]; then
   rc=0
   printf '%-13s %-7s %-8s %-9s %s\n' UNIT PORT PID READY 地址
   for u in "${UNITS[@]}"; do
+    selected "$u" || continue
     p=$(primary_port "$u"); pid=$(port_pid "$p")
     if probe "$u"; then state="READY"; else state="NOT_READY"; [ -n "$pid" ] || rc=1; fi
     [ "$state" = "READY" ] || rc=1
@@ -420,6 +436,12 @@ for u in "${UNITS[@]}"; do
     continue
   fi
   say "$u：启动中（端口 $p）…"
+  if [[ "$u" == spring-ai || "$u" == shared-rag || ( "$u" == jiuwen && "$JIUWEN_RAG_MODE" == local ) ]]; then
+    if [[ -z "${WORKFLOW_BANK_PRODUCT_CATALOG_DB:-}" ]]; then
+      WORKFLOW_BANK_PRODUCT_CATALOG_DB=$(python -B "$ROOT/scripts/dev/prepare-rag-catalog.py") || exit 1
+      export WORKFLOW_BANK_PRODUCT_CATALOG_DB
+    fi
+  fi
   "startup_${u//-/_}"
   if wait_ready "$u"; then
     # ★ pid 文件必须写**真正监听端口的进程**：mvn spring-boot:run 会 fork 子 java，

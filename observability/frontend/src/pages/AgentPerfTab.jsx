@@ -284,7 +284,7 @@ function AgentPerfTab({ active = true, selectedDimension, selectedModelFilter, o
           <Panel title="维度明细">
             {!isAgent && performance.kpis && <p className="ix-perf-overview-title">{phrase('全部模型汇总')}</p>}
             <p className="ix-chart-note" data-testid="perf-error-rate-source">
-              {phrase('明细错误率按当前维度的模型调用 Span 计算，ERROR 次数除以调用次数。概览 REL-018 按模型失败和开始计数计算，两者的数据覆盖范围可能不同。')}
+              {phrase('明细错误率按当前维度的模型调用 Span 计算，ERROR 次数除以调用次数。概览 REL-018 按正文和辅助模型的失败和开始计数计算，含在线请求和后台建索引。')}
             </p>
             <InsightPerformanceSummary kpis={performance.kpis} />
             {showModelFilter && (

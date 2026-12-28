@@ -7,13 +7,16 @@ all OTEL_METRIC_EXPORT_INTERVAL=10000
 all OTEL_BLRP_SCHEDULE_DELAY=1000
 all OTEL_INSTRUMENTATION_MICROMETER_ENABLED=false
 all OTEL_INSTRUMENTATION_RUNTIME_TELEMETRY_ENABLED=false
+spring RAG_ONLINEEMBEDDINGTIMEOUT=30s
 spring OTEL_SERVICE_NAME=mobile-ai-bank-agent
 spring OTEL_RESOURCE_ATTRIBUTES=system_key=mbank-demo,producer.id=mobile-ai-bank-agent
 spring MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true
 spring MANAGEMENT_OTLP_METRICS_EXPORT_URL=@http@/v1/metrics
 spring SPRING_PROFILES_INCLUDE=otel
+rag RAG_ONLINEEMBEDDINGTIMEOUT=30s
 rag OTEL_SERVICE_NAME=mobile-ai-bank-agent-shared-rag
 rag SPRING_PROFILES_INCLUDE=otel
+jw RAG_ONLINE_EMBEDDING_TIMEOUT=30s
 jw OTEL_SERVICE_NAME=mobile-bank-jiuwen-java-workflow
 jw OTEL_RESOURCE_ATTRIBUTES=system_key=mobile-bank-jiuwen-java,producer.id=mobile-bank-jiuwen-java-workflow
 jw SPRING_MAIN_SOURCES=com.openjiuwen.service.adapters.agentcore.ext.middleware.otel.logs.JavaExecutionLogAutoConfiguration
