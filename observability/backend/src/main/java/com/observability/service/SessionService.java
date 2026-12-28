@@ -559,8 +559,8 @@ public class SessionService {
                     if (raw.get("receipt") instanceof Map<?,?> receipt) {
                         Map<String,Object> safe = new LinkedHashMap<>();
                         receipt.forEach((key,value) -> {
-                            if ("amount".equals(key) && enhanced && value != null) {
-                                safe.put("amount", contextDisplayMasking.maskValue("amount", value.toString(), true));
+                            if (enhanced && value != null && ("amount".equals(key) || "balance".equals(key))) {
+                                safe.put((String) key, contextDisplayMasking.maskValue((String) key, value.toString(), true));
                             } else {
                                 safe.put((String)key, value);
                             }
