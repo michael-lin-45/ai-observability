@@ -872,6 +872,8 @@ CREATE TABLE IF NOT EXISTS graph_run_binding (
     CONSTRAINT uk_graph_run_binding UNIQUE (system_key, run_id)
 );
 
+ALTER TABLE graph_run_binding ADD COLUMN IF NOT EXISTS source_status VARCHAR(32);
+
 CREATE TABLE IF NOT EXISTS graph_run_execution (
     id                    BIGINT AUTO_INCREMENT,
     system_key            VARCHAR(64)  NOT NULL,

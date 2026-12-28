@@ -73,6 +73,14 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
     IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
                       Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
                       BooleanSupplier acceptingTraffic, String bindings, String onlineSystem, boolean m3Only) {
+        this(configuredToken, responseWriter, allowedSystems, diagnostics, acceptingTraffic, bindings,
+                onlineSystem, m3Only, new GraphWriterBindings(""));
+    }
+
+    IngestTokenFilter(String configuredToken, JsonSecurityResponseWriter responseWriter,
+                      Set<String> allowedSystems, com.observability.ingest.NativeDiagnosticIngress diagnostics,
+                      BooleanSupplier acceptingTraffic, String bindings, String onlineSystem, boolean m3Only,
+                      GraphWriterBindings graphWriters) {
         this.m3Only = m3Only;
         this.acceptingTraffic = java.util.Objects.requireNonNull(acceptingTraffic);
         this.diagnostics=java.util.Objects.requireNonNull(diagnostics);
@@ -80,6 +88,7 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         this.responseWriter = responseWriter;
         this.allowedSystems = allowedSystems == null ? Set.of() : Set.copyOf(allowedSystems);
         writers = parseBindings(bindings, this.allowedSystems, this.configuredToken, onlineSystem);
+        graphWriters.validate(writers.values());
     }
 
     // One high-entropy bearer per registered writer. A configured route never falls back
@@ -131,7 +140,9 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
         String route = applicationPath(request);
         boolean bound = m3Only || !writers.isEmpty() && (route.endsWith("/metrics") || route.endsWith("/traces")
                 || route.endsWith("/logs") || route.startsWith("/api/v1/sessions/events"));
-        var writer = bound && presented != null && presented.length() >= 32 ? writers.get(digest(presented)) : null;
+        boolean graph = route.equals("/api/v1/graph-runs") || route.equals("/api/v1/graph-topologies")
+                || route.equals("/api/v1/graph-runs/lookup");
+        var writer = (bound || graph) && presented != null && presented.length() >= 32 ? writers.get(digest(presented)) : null;
         boolean shared=!bound && !configuredToken.isBlank()&&presented!=null&&constantTimeEquals(configuredToken,presented);
         boolean tracePost=Set.of("/v1/traces","/api/v1/traces").contains(applicationPath(request));
         var diagnostic=(!bound && !shared && tracePost)?diagnostics.authenticate(presented):java.util.Optional.<com.observability.ingest.NativeDiagnosticIngress.RequestContext>empty();
@@ -193,7 +204,8 @@ public final class IngestTokenFilter extends OncePerRequestFilter {
                 || "/api/v1/sessions/events/batch".equals(path)
                 || "/api/v1/business-events".equals(path)
                 || "/api/v1/graph-topologies".equals(path)
-                || "/api/v1/graph-runs".equals(path);
+                || "/api/v1/graph-runs".equals(path)
+                || "/api/v1/graph-runs/lookup".equals(path);
     }
 
     private static String applicationPath(HttpServletRequest request) {

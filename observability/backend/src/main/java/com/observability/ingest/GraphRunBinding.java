@@ -45,6 +45,12 @@ public class GraphRunBinding {
     @Column(name = "total_steps")
     private Integer totalSteps;
 
+    @Column(name = "source_status", length = 32)
+    private String sourceStatus;
+
+    public String getSourceStatus() { return sourceStatus; }
+    public void setSourceStatus(String sourceStatus) { this.sourceStatus = sourceStatus; }
+
     public Long getId() { return id; }
     public String getSystemKey() { return systemKey; }
     public void setSystemKey(String systemKey) { this.systemKey = systemKey; }

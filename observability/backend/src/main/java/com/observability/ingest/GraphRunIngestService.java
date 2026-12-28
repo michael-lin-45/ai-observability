@@ -37,6 +37,7 @@ public class GraphRunIngestService {
         this.coordinator = coordinator;
     }
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record ExecutionInput(String executionId, String nodeId, String predecessorNodeId, Integer index) {
     }
 
@@ -49,7 +50,41 @@ public class GraphRunIngestService {
                        Instant finishedAt,
                        Integer totalSteps,
                        List<ExecutionInput> incoming) {
+        submit(principal, systemKey, graphId, runId, contentHash, difyWorkflowVersion, finishedAt,
+                totalSteps, incoming, null);
+    }
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+    public record Snapshot(String systemKey, String graphId, String runId, String contentHash,
+                           String difyWorkflowVersion, Instant finishedAt, Integer totalSteps,
+                           List<ExecutionInput> executions, String sourceStatus) {}
+
+    public java.util.Optional<Snapshot> lookup(IngestServicePrincipal principal, String systemKey, String runId) {
+        if (runId == null || runId.isBlank() || runId.length() > 128) {
+            throw new GraphIngestRejected(400, "GRAPH_RUN_INVALID");
+        }
         IngestSystemGuard.requireAllowed(principal, systemKey, directory);
+        requireSafeIdentities(null, runId, null);
+        return coordinator.execute("run", systemKey, runId, () -> {
+            IngestSystemGuard.requireAllowed(principal, systemKey, directory);
+            return bindings.findBySystemKeyAndRunId(systemKey, runId).map(binding -> {
+                var rows = executions.findBySystemKeyAndRunIdOrderByStepIndexAsc(systemKey, runId).stream()
+                        .map(row -> new ExecutionInput(row.getExecutionId(), row.getNodeId(),
+                                row.getPredecessorNodeId(), row.getStepIndex())).toList();
+                return new Snapshot(systemKey, binding.getGraphId(), runId, binding.getContentHash(),
+                        binding.getDifyWorkflowVersion(), binding.getFinishedAt(), binding.getTotalSteps(),
+                        rows, binding.getSourceStatus());
+            });
+        });
+    }
+
+    public void submit(IngestServicePrincipal principal, String systemKey, String graphId, String runId,
+                       String contentHash, String difyWorkflowVersion, Instant finishedAt, Integer totalSteps,
+                       List<ExecutionInput> incoming, String sourceStatus) {
+        IngestSystemGuard.requireAllowed(principal, systemKey, directory);
+        if (sourceStatus != null && !sourceStatus.equals("succeeded") && !sourceStatus.equals("partial-succeeded")) {
+            throw new GraphIngestRejected(400, "GRAPH_SOURCE_STATUS_INVALID");
+        }
         if (graphId == null || graphId.isBlank() || runId == null || runId.isBlank()
                 || contentHash == null || contentHash.isBlank()) {
             throw new GraphIngestRejected(400, "GRAPH_RUN_INVALID");
@@ -57,19 +92,17 @@ public class GraphRunIngestService {
         requireSafeIdentities(graphId, runId, incoming);
         if (coordinator != null) {
             coordinator.execute("run", systemKey, runId, () -> {
-                submitLocked(systemKey, graphId, runId, contentHash, difyWorkflowVersion, finishedAt, totalSteps, incoming);
+                submitLocked(systemKey, graphId, runId, contentHash, difyWorkflowVersion, finishedAt, totalSteps, incoming, sourceStatus);
                 return null;
             });
         } else {
-            submitLocked(systemKey, graphId, runId, contentHash, difyWorkflowVersion, finishedAt, totalSteps, incoming);
+            submitLocked(systemKey, graphId, runId, contentHash, difyWorkflowVersion, finishedAt, totalSteps, incoming, sourceStatus);
         }
     }
 
     private void submitLocked(String systemKey, String graphId, String runId, String contentHash,
                               String difyWorkflowVersion, Instant finishedAt, Integer totalSteps,
-                              List<ExecutionInput> incoming) {
-        GraphTopology topology = topologies.findBySystemKeyAndGraphIdAndContentHash(systemKey, graphId, contentHash)
-                .orElseThrow(() -> new GraphIngestRejected(400, "CONTENT_HASH_UNKNOWN"));
+                              List<ExecutionInput> incoming, String sourceStatus) {
         List<GraphRunMerge.ExecutionRow> stored = new ArrayList<>();
         Map<String, GraphRunExecution> existingEntities = new LinkedHashMap<>();
         GraphRunBinding binding = bindings.findBySystemKeyAndRunId(systemKey, runId).orElse(null);
@@ -82,6 +115,13 @@ public class GraphRunIngestService {
         }
         List<GraphRunMerge.ExecutionRow> next;
         try {
+            if (binding != null) {
+                GraphRunMerge.requireCompatible(new GraphRunMerge.RunFields(binding.getGraphId(),
+                        binding.getContentHash(), binding.getDifyWorkflowVersion(), binding.getFinishedAt(),
+                        binding.getTotalSteps(), binding.getSourceStatus()),
+                        new GraphRunMerge.RunFields(graphId, contentHash, difyWorkflowVersion,
+                                finishedAt, totalSteps, sourceStatus));
+            }
             next = GraphRunMerge.merge(
                     binding == null ? null : binding.getContentHash(),
                     stored,
@@ -90,6 +130,8 @@ public class GraphRunIngestService {
         } catch (GraphRunMerge.Conflict ex) {
             throw new GraphIngestRejected(409, "GRAPH_RUN_CONFLICT");
         }
+        GraphTopology topology = topologies.findBySystemKeyAndGraphIdAndContentHash(systemKey, graphId, contentHash)
+                .orElseThrow(() -> new GraphIngestRejected(400, "CONTENT_HASH_UNKNOWN"));
         if (binding == null) {
             binding = new GraphRunBinding();
             binding.setSystemKey(systemKey);
@@ -102,11 +144,12 @@ public class GraphRunIngestService {
             binding.setDifyWorkflowVersion(difyWorkflowVersion);
         }
         if (binding.getFinishedAt() == null) {
-            binding.setFinishedAt(finishedAt);
+            binding.setFinishedAt(finishedAt == null ? null : finishedAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         }
         if (binding.getTotalSteps() == null) {
             binding.setTotalSteps(totalSteps);
         }
+        if (binding.getSourceStatus() == null) binding.setSourceStatus(sourceStatus);
         bindings.save(binding);
         List<GraphRunExecution> rows = new ArrayList<>();
         for (GraphRunMerge.ExecutionRow row : next) {

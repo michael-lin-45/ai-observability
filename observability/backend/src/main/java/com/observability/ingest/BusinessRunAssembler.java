@@ -65,7 +65,7 @@ public final class BusinessRunAssembler {
                 complete,
                 List.copyOf(nodes),
                 List.copyOf(edges),
-                List.copyOf(executionStates));
+                List.copyOf(executionStates), binding.getSourceStatus(), binding.getTotalSteps());
     }
 
     /** Only the approved bank Core publisher has the sealed actual-entry-count contract (design 79).

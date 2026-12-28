@@ -105,6 +105,8 @@ app:
 
 # ==================== Demo 脱敏（查询投影；采集 include-prompt 另计） ====================
 obs:
+  graph:
+    writer-bindings: ${OBS_GRAPH_WRITER_BINDINGS:}
   redact-user-data: false
   # AI 洞察显隐开关：由「系统设置」页在线切换（内存态，重启回落到此处配置）。
   # ★ 1215 主人裁决：**默认 true** —— 服务重启后自动开启；如需关闭：设 OBS_AI_INSIGHTS_ENABLED=false

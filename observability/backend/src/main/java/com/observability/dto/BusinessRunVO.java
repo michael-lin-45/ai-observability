@@ -10,7 +10,15 @@ public record BusinessRunVO(
         boolean executionListComplete,
         List<NodeState> nodes,
         List<EdgeState> edges,
-        List<ExecutionState> executions) {
+        List<ExecutionState> executions,
+        String sourceStatus,
+        Integer totalSteps) {
+
+    public BusinessRunVO(String runId, String systemKey, DefinitionRef definitionRef,
+                         boolean executionListComplete, List<NodeState> nodes, List<EdgeState> edges,
+                         List<ExecutionState> executions) {
+        this(runId, systemKey, definitionRef, executionListComplete, nodes, edges, executions, null, null);
+    }
 
     /** Compatibility for callers that only have node/edge evidence, not an execution list. */
     public BusinessRunVO(String runId, String systemKey, DefinitionRef definitionRef,

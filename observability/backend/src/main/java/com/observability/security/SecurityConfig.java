@@ -236,6 +236,7 @@ public class SecurityConfig {
             @Value("${OBS_INGEST_TOKEN:}") String ingestToken,
             @Value("${OBS_INGEST_SYSTEMS:ALL}") String ingestSystems,
             @Value("${OBS_INGEST_WRITERS:}") String ingestWriters,
+            GraphWriterBindings graphWriters,
             org.springframework.beans.factory.ObjectProvider<com.observability.metrics.OnlineMetricLedger> ledger,
             ApplicationAvailability availability,
             com.observability.ingest.NativeDiagnosticIngress nativeDiagnosticIngress,
@@ -270,7 +271,8 @@ public class SecurityConfig {
                                 new AntPathRequestMatcher("/api/v1/sessions/events/batch", "POST"),
                                 new AntPathRequestMatcher("/api/v1/business-events", "POST"),
                                 new AntPathRequestMatcher("/api/v1/graph-topologies", "POST"),
-                                new AntPathRequestMatcher("/api/v1/graph-runs", "POST"))
+                                new AntPathRequestMatcher("/api/v1/graph-runs", "POST"),
+                                new AntPathRequestMatcher("/api/v1/graph-runs/lookup", "POST"))
                         .withObjectPostProcessor(new org.springframework.security.config.annotation.ObjectPostProcessor<CsrfFilter>() {
                             @Override
                             public <O extends CsrfFilter> O postProcess(O filter) {
@@ -296,7 +298,7 @@ public class SecurityConfig {
                                 "/api/v1/sessions/events/batch",
                                 "/api/v1/business-events",
                                 "/api/v1/graph-topologies",
-                                "/api/v1/graph-runs").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
+                                "/api/v1/graph-runs", "/api/v1/graph-runs/lookup").hasAuthority(IngestTokenFilter.INGEST_AUTHORITY)
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/metrics/query/batch", "/api/v1/metrics/export")
                         .hasAuthority(PermissionCodes.OBS_METRICS_READ)
@@ -495,7 +497,7 @@ public class SecurityConfig {
                 UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(new IngestTokenFilter(ingestToken, writer, parseIngestSystems(ingestSystems),
                         nativeDiagnosticIngress, () -> availability.getReadinessState() == ReadinessState.ACCEPTING_TRAFFIC, ingestWriters,
-                        ledger.getIfAvailable() == null ? "" : ledger.getObject().system()),
+                        ledger.getIfAvailable() == null ? "" : ledger.getObject().system(), false, graphWriters),
                 AuthorizationFilter.class);
         http.addFilterAfter(new AuthVersionFilter(authUserRepository, sessionRegistry, writer),
                 org.springframework.security.web.context.SecurityContextHolderFilter.class);
