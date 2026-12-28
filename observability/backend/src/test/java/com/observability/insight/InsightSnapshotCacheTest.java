@@ -346,4 +346,33 @@ class InsightSnapshotCacheTest {
                 .contains("绕开");
         assertThat(stats.get("ttlSeconds")).isEqualTo(120L);
     }
+
+    @Test
+    void readersDuringBackgroundRefreshReuseOnlyTheMatchingLogicalWindow() throws Exception {
+        var cache = new InsightSnapshotCache(new MutableClock(), Duration.ofMinutes(5));
+        var ttl = Duration.ofMinutes(5);
+        var previous = snapshot("previous");
+        cache.resolveWithStaleFallback("old", "scope-a", ttl, ttl, () -> previous);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try {
+            assertThat(cache.resolveWithStaleFallback("new", "scope-a", ttl, ttl, () -> {
+                started.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("blocked viewer");
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+                return snapshot("current");
+            }).snapshot()).isSameAs(previous);
+            assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(cache.resolveWithStaleFallback("new", "scope-a", ttl, ttl,
+                    () -> { throw new AssertionError("duplicate scan"); }).snapshot()).isSameAs(previous);
+            assertThat(cache.resolveWithStaleFallback("other", "scope-b", ttl, ttl,
+                    () -> snapshot("isolated")).snapshot().snapshotId()).isEqualTo("isolated");
+        } finally {
+            release.countDown();
+        }
+    }
 }

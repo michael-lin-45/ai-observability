@@ -199,7 +199,7 @@ final class InsightActivity {
             }
             List<String> missingSystems = systems.stream().filter(s -> !systemsWithNonZero.contains(s)).toList();
             if (missingSystems.isEmpty()) return;
-            List<SpanEntity> windowSpans = spans.findBySystemKeyInAndStartTimeBetweenOrderByStartTimeDesc(
+            List<SpanEntity> windowSpans = spans.findModelAnalyticsSpans(
                     missingSystems, window.from(), window.to());
             if (windowSpans == null || windowSpans.isEmpty()) return;
             Map<List<String>, Map<String, Double>> buckets = new LinkedHashMap<>();

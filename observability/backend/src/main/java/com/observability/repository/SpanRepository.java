@@ -46,7 +46,10 @@ import java.util.List;
 public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
     // Keep semantic keys case-sensitive and match their values case-insensitively, as InsightActivity does.
     @Query("""
-            SELECT s FROM SpanEntity s
+            select new com.observability.model.SpanEntity(s.id, s.traceId, s.spanId, s.parentSpanId,
+                s.serviceName, s.systemKey, s.operationName, s.kind, s.startTime, s.endTime,
+                s.durationMs, s.clockSkewReason, s.statusCode, s.attributes)
+            FROM SpanEntity s
             WHERE s.systemKey IN :systems AND s.startTime >= :from AND s.startTime < :to
               AND (lower(s.operationName) like 'rag:%' or lower(s.operationName) like 'tool.%'
                 or lower(s.operationName) like 'tool:%' or lower(s.operationName) like 'skill:%'
@@ -54,8 +57,10 @@ public interface SpanRepository extends JpaRepository<SpanEntity, Long> {
                 or s.attributes like '%"rag.retriever"%' or s.attributes like '%"rag.doc.count"%'
                 or s.attributes like '%"mcp.tool.name"%' or s.attributes like '%"tool.name"%'
                 or s.attributes like '%"skill.name"%'
-                or function('regexp_like' as Boolean, s.attributes,
-                    '[{,]\\s*("ai[.]span[.]kind"\\s*:\\s*"(?i:rag|tool|skill|mcp)"|"gen_ai[.](span[.](kind|type)|operation[.]name)"\\s*:\\s*"(?i:tool|execute_tool|retriever)")') = true)
+                or ((s.attributes like '%"ai.span.kind"%' or s.attributes like '%"gen_ai.span.kind"%'
+                    or s.attributes like '%"gen_ai.span.type"%' or s.attributes like '%"gen_ai.operation.name"%')
+                    and function('regexp_like' as Boolean, s.attributes,
+                    '[{,]\\s*("ai[.]span[.]kind"\\s*:\\s*"(?i:rag|tool|skill|mcp)"|"gen_ai[.](span[.](kind|type)|operation[.]name)"\\s*:\\s*"(?i:tool|execute_tool|retriever)")') = true))
             ORDER BY s.startTime DESC
             """)
     List<SpanEntity> insightInvocationCandidates(@Param("systems") List<String> systems,
