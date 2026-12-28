@@ -111,7 +111,11 @@ function FunnelTab({ active = true } = {}) {
   const periodLabel = rangeLabel ? `${phrase('所选时段内')} · ${rangeLabel}` : phrase('所选时段内');
   const cohortAvailable = Array.isArray(activity?.cohort);
   const hasCohort = cohortAvailable && activity.cohort.some(row => row.entered > 0);
-  const hasLineage = lineage.some(row => row.hasValue);
+  const visible = lineage.filter(row => row.hasValue);
+  const groups = [
+    visible.filter(row => !PAIRED_METRICS.has(row.metricId)),
+    visible.filter(row => PAIRED_METRICS.has(row.metricId)),
+  ].filter(group => group.length);
   const diagnosticGaps = Number(!cohortAvailable) + Number(!hasSettlements);
 
   return (
@@ -172,16 +176,19 @@ function FunnelTab({ active = true } = {}) {
       <Spin spinning={pending}>
         {/* ★ UI 重设计第三阶段（§10.7）：纵向节奏由 `.ix-stack` 统一给出 */}
         <div className="ix-stack">
-          {hasLineage && <section data-testid="business-overview">
+          {visible.length > 0 && <section data-testid="business-overview">
             <h3 className="ix-perf-overview-title">{phrase('业务环节指标')}</h3>
-            <div className="ix-kpis ix-kpis--compact ix-kpis--4col">
-              {lineage.filter(row => row.hasValue).map((row, index) => (
-                <InsightSliceKpiCard key={row.metricId} testIdPrefix="business-kpi" loading={pending} row={row}
-                  valueNote={row.queryStatus === 'STALE' ? phrase('历史参考') : null}
-                  spec={{ metricId: row.metricId, label: row.displayName, kindLabel: row.unit || '',
-                    bg: ['#f0f5ff', '#f6ffed', '#fff7e6', '#f9f0ff'][index % 4] }} />
-              ))}
-            </div>
+            {groups.map(group => (
+              <div key={group[0].metricId} className="ix-kpis ix-kpis--compact ix-business-row"
+                style={{ '--business-columns': Math.min(group.length, 4) }}>
+                {group.map((row, index) => (
+                  <InsightSliceKpiCard key={row.metricId} testIdPrefix="business-kpi" loading={pending} row={row}
+                    valueNote={row.queryStatus === 'STALE' ? phrase('历史参考') : null}
+                    spec={{ metricId: row.metricId, label: row.displayName, kindLabel: row.unit || '',
+                      bg: ['#f0f5ff', '#f6ffed', '#fff7e6', '#f9f0ff'][index % 4] }} />
+                ))}
+              </div>
+            ))}
           </section>}
           {/* ── ② 业务环节线索：并列呈现，不首尾相接（口径不同即不得拼漏斗） ── */}
           {/* ★ 卡头只留**名字**（「业务环节线索」）；原卡头括号里的「各环节独立口径，并列不入同一分母」
@@ -189,7 +196,7 @@ function FunnelTab({ active = true } = {}) {
           {!pending && !error && <InsightWealthPurchaseFunnel counts={activity?.wealthPurchase}
             nearby={activity?.wealthPurchaseNearby} diagnostics={diagnostics} periodLabel={periodLabel} />}
           <InsightTrafficEvidence rows={activity?.traffic} />
-          {hasCohort && <InsightSessionCohort cohort={activity.cohort} periodLabel={periodLabel} />}
+          {hasCohort && <InsightSessionCohort diagnostics={diagnostics} cohort={activity.cohort} periodLabel={periodLabel} />}
           {!hasCohort && !pending && !error && (
             <Panel title="会话进展" dense testId="insight-session-cohort-status">
               <p className="ix-chart-note">{cohortAvailable
@@ -293,6 +300,7 @@ const STAGE_LABELS = {
 };
 
 /** 流程顺序（读者关心的是「从进入到办结」的先后，不是 ID 字典序）。 */
+const PAIRED_METRICS = new Set(['BUS-007', 'BUS-008', 'BUS-002', 'BUS-003']);
 const STAGE_ORDER = [
   'USG-006',
   'USG-014',

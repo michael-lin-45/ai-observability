@@ -597,16 +597,16 @@ export function InsightWealthPurchaseFunnel({ counts, nearby, diagnostics, perio
       <StageRetentionChart rows={rows} base={base} selectedStage={selectedStage} selectStage={selectStage}
         title="各环节转化留存率" periodLabel={periodLabel} />
     </div>
-    <Panel title={detailsTitle}>
+    {diagnostics && <Panel title={detailsTitle}>
       <Table {...dataTableProps(rows, 'key')} aria-label={detailsTitle}
         columns={localizeColumns(columns)} scroll={{ x: 525 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
       <p className="ix-chart-note">{phrase('按同一批推荐轮次去重统计：一轮推荐展示多个产品也只记 1 次。')}</p>
-    </Panel>
+    </Panel>}
   </div>;
 }
 
-export function InsightSessionCohort({ cohort, periodLabel }) {
+export function InsightSessionCohort({ cohort, periodLabel, diagnostics }) {
   const [selectedStage, setSelectedStage] = useState(null);
   const totals = useMemo(() => cohortStages.map(([key, name]) => ({
     key, name, count: (cohort || []).reduce((sum, row) => sum + row[key], 0),
@@ -632,11 +632,11 @@ export function InsightSessionCohort({ cohort, periodLabel }) {
       <StageRetentionChart rows={rows} base={base} selectedStage={selectedStage} selectStage={setSelectedStage}
         title="各环节转化留存率" periodLabel={periodLabel} />
     </div>
-    <Panel title={detailsTitle}>
+    {diagnostics && <Panel title={detailsTitle}>
       <Table {...dataTableProps(rows, 'key')} aria-label={detailsTitle}
         columns={localizeColumns(columns)} scroll={{ x: 390 }}
         rowClassName={row => row.key === selectedStage ? 'ix-funnel-row--selected' : ''} />
-    </Panel>
+    </Panel>}
   </div>;
 }
 

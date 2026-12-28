@@ -158,12 +158,18 @@ test('真实会话分布和已校验回执始终可见，诊断开关只增减�
 
   expect(screen.queryByTestId('insight-incomplete-replies')).toBeNull();
   const cohort = within(screen.getByTestId('insight-session-cohort'));
-  const sessionDetails = within(cohort.getByRole('table', { name: '会话进展明细' }));
-  expect(sessionDetails.getByRole('row', { name: /进入会话.*4/ })).toBeInTheDocument();
-  expect(sessionDetails.queryByRole('button')).toBeNull();
+  expect(cohort.queryByText('会话进展明细')).toBeNull();
+  expect(cohort.getByTestId('insight-session-funnel')).toBeInTheDocument();
+  const cards = within(screen.getByTestId('business-overview'));
+  const pair = cards.getByTestId('business-kpi-BUS-007').parentElement;
+  expect(pair).toContainElement(cards.getByTestId('business-kpi-BUS-008'));
+  expect(pair.previousElementSibling).toContainElement(cards.getByTestId('business-kpi-USG-006'));
   expect(within(screen.getByTestId('insight-demo-receipts')).getByText('查询回执')).toBeInTheDocument();
   expect(screen.queryByTestId('funnel-settle-waiting')).not.toBeInTheDocument();
   act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
+  const sessionDetails = within(cohort.getByRole('table', { name: '会话进展明细' }));
+  expect(sessionDetails.getByRole('row', { name: /进入会话.*4/ })).toBeInTheDocument();
+  expect(sessionDetails.queryByRole('button')).toBeNull();
   expect(screen.queryByTestId('insight-incomplete-replies')).toBeNull();
   expect(screen.getByTestId('insight-demo-receipts')).toBeInTheDocument();
   expect(screen.getByTestId('funnel-settle-waiting')).toBeInTheDocument();
@@ -261,6 +267,9 @@ test('产品购买漏斗只呈现三步、模拟受理标注与轮次去重说�
   const purchase = within(screen.getByTestId('insight-wealth-purchase'));
 
   expect(purchase.getByText('产品购买漏斗')).toBeInTheDocument();
+  expect(purchase.queryByText('产品购买明细')).toBeNull();
+  expect(purchase.getByTestId('insight-purchase-funnel-chart')).toBeInTheDocument();
+  act(() => setObsDisplayOptions({ showInsightDiagnostics: true }));
   const details = within(purchase.getByRole('table', { name: '产品购买明细' }));
   expect(details.getByRole('row', { name: /产品曝光.*4/ })).toBeInTheDocument();
   expect(details.getByRole('row', { name: /点击购买.*2.*50%/ })).toBeInTheDocument();
