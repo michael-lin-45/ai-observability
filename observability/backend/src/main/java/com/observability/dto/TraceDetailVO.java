@@ -29,10 +29,14 @@ public class TraceDetailVO {
     private String sessionId;
     private String intent;
     private String agentChain;
+    private boolean difyWorkflow;
+    private String workflowName;
+    private String workflowStatus;
 
     // ── 性能指标 ──
     /** TTFT 首Token时延 (ms) */
     private Long ttft;
+    private Long tokenTotal;
     /** 与 ttft 同值，前端兼容 */
     private Long ttftMs;
     /** Actual model dispatch to first effective output; distinct from request-root TTFT. */
@@ -140,11 +144,19 @@ public class TraceDetailVO {
     public void setSessionId(String sessionId) { this.sessionId = sessionId; }
     public String getIntent() { return intent; }
     public void setIntent(String intent) { this.intent = intent; }
+    public boolean isDifyWorkflow() { return difyWorkflow; }
+    public void setDifyWorkflow(boolean difyWorkflow) { this.difyWorkflow = difyWorkflow; }
+    public String getWorkflowName() { return workflowName; }
+    public void setWorkflowName(String workflowName) { this.workflowName = workflowName; }
+    public String getWorkflowStatus() { return workflowStatus; }
+    public void setWorkflowStatus(String workflowStatus) { this.workflowStatus = workflowStatus; }
     public String getAgentChain() { return agentChain; }
     public void setAgentChain(String agentChain) { this.agentChain = agentChain; }
 
     // ── 性能指标 Getters/Setters ──
 
+    public Long getTokenTotal() { return tokenTotal; }
+    public void setTokenTotal(Long tokenTotal) { this.tokenTotal = tokenTotal; }
     public Long getTtft() { return ttft; }
     public void setTtft(Long ttft) { this.ttft = ttft; }
     public Long getTtftMs() { return ttftMs; }

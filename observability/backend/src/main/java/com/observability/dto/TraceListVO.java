@@ -12,6 +12,9 @@ public class TraceListVO {
     private String intent;
     private String intentSequence;
     private String agentChain;
+    private boolean difyWorkflow;
+    private String workflowName;
+    private String workflowStatus;
     private int llmCalls;
     private Long durationMs;
     private String durationStatus;
@@ -65,6 +68,12 @@ public class TraceListVO {
     public void setIntent(String intent) { this.intent = intent; }
     public String getIntentSequence() { return intentSequence; }
     public void setIntentSequence(String intentSequence) { this.intentSequence = intentSequence; }
+    public boolean isDifyWorkflow() { return difyWorkflow; }
+    public void setDifyWorkflow(boolean difyWorkflow) { this.difyWorkflow = difyWorkflow; }
+    public String getWorkflowName() { return workflowName; }
+    public void setWorkflowName(String workflowName) { this.workflowName = workflowName; }
+    public String getWorkflowStatus() { return workflowStatus; }
+    public void setWorkflowStatus(String workflowStatus) { this.workflowStatus = workflowStatus; }
     public String getAgentChain() { return agentChain; }
     public void setAgentChain(String agentChain) { this.agentChain = agentChain; }
     public int getLlmCalls() { return llmCalls; }

@@ -318,15 +318,15 @@ public class TraceQueryService {
     private List<Object[]> queryBusinessTracePage(Instant from, int limit, int offset,
                                                   List<String> readable, Set<String> excluded,
                                                   NativeListMatches nativeMatches) {
-        if (!nativeMatches.owners().isEmpty()) {
+        if (!nativeMatches.runs().isEmpty()) {
             var scope = nativeMatches.scope();
             // An empty string cannot be a native trace ID or an existing valid business Trace ID.
             var exclusions = excluded.isEmpty() ? Set.of("") : excluded;
             return candidateProjectionEnabled
                     ? spanRepository.findProjectedTracePageWithNative(from, limit, offset, readable,
-                            scope.system(), scope.registration(), nativeMatches.owners().keySet(), exclusions)
+                            scope.system(), scope.registration(), nativeMatches.runs().keySet(), exclusions)
                     : spanRepository.findLegacyTracePageWithNative(from, limit, offset, readable,
-                            scope.system(), scope.registration(), nativeMatches.owners().keySet(), exclusions);
+                            scope.system(), scope.registration(), nativeMatches.runs().keySet(), exclusions);
         }
         if (excluded == null || excluded.isEmpty()) {
             return candidateProjectionEnabled
@@ -338,7 +338,10 @@ public class TraceQueryService {
                 : spanRepository.findBusinessTracePageSinceLegacyExcluding(from, limit, offset, readable, excluded);
     }
 
-    private record NativeListMatches(DifyNativeRunResolver.ListScope scope, Map<String, String> owners) {
+    private record NativeListRun(String owner, String name, String status, int spanCount,
+                                 NativeTiming timing, NativeModelSummary models) {}
+
+    private record NativeListMatches(DifyNativeRunResolver.ListScope scope, Map<String, NativeListRun> runs) {
         static NativeListMatches empty() { return new NativeListMatches(null, Map.of()); }
     }
 
@@ -348,33 +351,53 @@ public class TraceQueryService {
         if (scopeOpt.isEmpty()) return NativeListMatches.empty();
         var scope = scopeOpt.get();
         var ids = spanRepository.findNativeTraceCandidates(scope.system(), scope.registration(), from);
-        Map<String, String> owners = new HashMap<>();
+        Map<String, NativeListRun> runs = new HashMap<>();
         for (int start = 0; start < ids.size(); start += 200) {
             var spansByTrace = onlyFullyOwnedTraces(groupSpansByTrace(spanRepository.findByTraceIdIn(
                     ids.subList(start, Math.min(start + 200, ids.size())))), readable);
             for (var trace : spansByTrace.entrySet()) {
-                var owner = nativeListOwner(trace.getKey(), trace.getValue());
-                if (owner != null) owners.put(trace.getKey(), owner);
+                var run = nativeListRun(trace.getKey(), trace.getValue());
+                if (run != null) runs.put(trace.getKey(), run);
             }
         }
-        return new NativeListMatches(scope, owners);
+        return new NativeListMatches(scope, runs);
     }
 
-    private String nativeListOwner(String traceId, List<SpanEntity> spans) {
-        if (difyNativeRuns == null || graphTopologies == null || !difyNativeRuns.nativeTrace(spans)) return null;
-        var resolved = difyNativeRuns.resolve(traceId, spans);
-        if (resolved.isEmpty()) return null;
-        var link = resolved.get();
-        var b = link.binding();
-        if (b.getRevision() <= 0 || !safeGraphIdentity(b.getGraphId()) || !safeGraphIdentity(b.getRunId())
-                || link.rows().stream().anyMatch(row -> !safeGraphIdentity(row.getExecutionId())
-                    || !safeGraphIdentity(row.getNodeId()) || !safeGraphIdentity(row.getPredecessorNodeId()))) return null;
-        return graphTopologies.findBySystemKeyAndGraphIdAndContentHash(b.getSystemKey(), b.getGraphId(), b.getContentHash())
-                .filter(t -> t.getRevision() == b.getRevision() && "workflow_snapshot".equals(t.getTopologySource())
-                        && Objects.equals(b.getDifyWorkflowVersion(), t.getDifyWorkflowVersion())
-                        && !com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(t.getDefinitionJson(), objectMapper)
-                        && matchesNativeDefinition(b, t.getDefinitionJson()))
-                .map(t -> link.workflowSpanId()).orElse(null);
+    private NativeListRun nativeListRun(String traceId, List<SpanEntity> spans) {
+        if (difyNativeRuns == null || !difyNativeRuns.nativeTrace(spans) || hasUnsafeSpanIdentity(spans)) return null;
+        var link = difyNativeRuns.resolve(traceId, spans).orElse(null);
+        if (link == null || !safeNativeLink(link)) return null;
+        var topology = nativeTopology(link.binding());
+        if (!trustedNativeTopology(link.binding(), topology)) return null;
+        NativeTiming timing = nativeTiming(spans, link.workflowSpanId());
+        return new NativeListRun(link.workflowSpanId(), link.binding().getGraphId(),
+                link.binding().getSourceStatus(), spans.size(), timing, nativeModelSummary(spans, link, timing));
+    }
+
+    private boolean safeNativeLink(DifyNativeRunResolver.Link link) {
+        return safeGraphIdentity(link.binding().getGraphId()) && safeGraphIdentity(link.run())
+                && link.rows().stream().allMatch(row -> safeGraphIdentity(row.getExecutionId())
+                    && safeGraphIdentity(row.getNodeId()) && safeGraphIdentity(row.getPredecessorNodeId()));
+    }
+
+    private com.observability.ingest.GraphTopology nativeTopology(com.observability.ingest.GraphRunBinding binding) {
+        if (graphTopologies == null) return null;
+        return graphTopologies.findBySystemKeyAndGraphIdAndContentHash(
+                        binding.getSystemKey(), binding.getGraphId(), binding.getContentHash())
+                .filter(row -> binding.getSystemKey().equals(row.getSystemKey())
+                        && Objects.equals(binding.getGraphId(), row.getGraphId())
+                        && Objects.equals(binding.getContentHash(), row.getContentHash())
+                        && binding.getRevision() == row.getRevision())
+                .orElse(null);
+    }
+
+    private boolean trustedNativeTopology(com.observability.ingest.GraphRunBinding binding,
+                                          com.observability.ingest.GraphTopology topology) {
+        return topology != null && binding.getRevision() > 0
+                && "workflow_snapshot".equals(topology.getTopologySource())
+                && Objects.equals(binding.getDifyWorkflowVersion(), topology.getDifyWorkflowVersion())
+                && !com.observability.ingest.GraphIdentitySafety.hasUnsafeDefinition(topology.getDefinitionJson(), objectMapper)
+                && matchesNativeDefinition(binding, topology.getDefinitionJson());
     }
 
     private static boolean safeGraphIdentity(String key) {
@@ -717,6 +740,80 @@ public class TraceQueryService {
         return new TraceDuration(null, skew ? "CLOCK_SKEW" : "WAITING_SOURCE");
     }
 
+    private record NativeTiming(Long start, TraceDuration duration) {}
+
+    /** The publisher can finish before async workflow execution even begins. */
+    private static NativeTiming nativeTiming(List<SpanEntity> spans, String workflowSpanId) {
+        Long start = null;
+        Long end = null;
+        boolean clockSkew = false;
+        boolean workflowTimed = false;
+        for (var span : spans) {
+            if (span.getStartTime() != null) {
+                long millis = span.getStartTime().toEpochMilli();
+                start = start == null ? millis : Math.min(start, millis);
+            }
+            if (span.getClockSkewReason() != null && !span.getClockSkewReason().isBlank()
+                    || span.getDurationMs() != null && span.getDurationMs() < 0
+                    || span.getStartTime() != null && span.getEndTime() != null
+                        && span.getEndTime().isBefore(span.getStartTime())) {
+                clockSkew = true;
+            } else if (span.getStartTime() != null && span.getEndTime() != null) {
+                long millis = span.getEndTime().toEpochMilli();
+                end = end == null ? millis : Math.max(end, millis);
+                workflowTimed |= workflowSpanId.equals(span.getSpanId());
+            }
+        }
+        TraceDuration duration = clockSkew ? new TraceDuration(null, "CLOCK_SKEW")
+                : !workflowTimed || start == null || end == null ? new TraceDuration(null, "WAITING_SOURCE")
+                : new TraceDuration(end - start, "DIFY_TRACE_ENVELOPE");
+        return new NativeTiming(start, duration);
+    }
+
+    private static final Set<String> DIFY_MODEL_NODES = Set.of(
+            "llm", "agent", "question-classifier", "parameter-extractor");
+
+    private record NativeModelSummary(int calls, Long tokens, Long ttft) {}
+
+    private NativeModelSummary nativeModelSummary(List<SpanEntity> spans, DifyNativeRunResolver.Link link,
+                                                  NativeTiming timing) {
+        Set<String> calls = new HashSet<>();
+        Map<String, Long> tokenReceipts = new HashMap<>();
+        Long ttft = null;
+        for (var span : spans) {
+            var node = link.nodes().get(span.getSpanId());
+            if (node == null || !DIFY_MODEL_NODES.contains(node.type())) continue;
+            calls.add(node.executionId());
+            var attrs = parseAttributes(span.getAttributes());
+            Integer input = nullableToken(attrs, "gen_ai.usage.input_tokens");
+            Integer output = nullableToken(attrs, "gen_ai.usage.output_tokens");
+            Integer total = nullableToken(attrs, "gen_ai.usage.total_tokens");
+            Long tokens = total == null ? null : total.longValue();
+            if (input != null && output != null) tokens = (long) input + output;
+            if (tokens != null) {
+                tokenReceipts.merge(node.executionId(), tokens,
+                        (previous, next) -> previous.equals(next) ? previous : -1L);
+            }
+            Long observedTtft = nativeExplicitTtft(attrs.get("llm.first_token_time"), timing);
+            if (observedTtft != null && (ttft == null || observedTtft < ttft)) ttft = observedTtft;
+        }
+        Long tokens = tokenReceipts.isEmpty() || tokenReceipts.containsValue(-1L) ? null
+                : tokenReceipts.values().stream().mapToLong(Long::longValue).sum();
+        return new NativeModelSummary(calls.size(), tokens, ttft);
+    }
+
+    private static Long nativeExplicitTtft(String raw, NativeTiming timing) {
+        if (raw == null || !raw.matches("[0-9]{1,19}") || timing.start() == null
+                || timing.duration().milliseconds() == null) return null;
+        try {
+            long value = Long.parseLong(raw);
+            long relative = value >= 1_000_000_000_000L ? value - timing.start() : value;
+            return relative > 0 && relative <= timing.duration().milliseconds() ? relative : null;
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
     private TraceDetailVO assembleTraceDetail(String traceId, List<SpanEntity> spans) {
         if (spans.isEmpty()) {
             return new TraceDetailVO(traceId, List.of(), null, "unknown");
@@ -724,12 +821,13 @@ public class TraceQueryService {
 
         // 归一化「畸大」span 时长（上游 Core OTel 偶发上报 ~1000x 畸大值），
         // 用子树正常 CLIENT span 的墙钟包络兜底重算，确保 E2E / 业务层 / TTFT 展示正确。
-        SpanDurationNormalizer.normalize(spans);
+        boolean nativeTrace = difyNativeRuns != null && difyNativeRuns.nativeTrace(spans);
+        if (!nativeTrace) SpanDurationNormalizer.normalize(spans);
 
         // Graph traces must retain the structural Graph Run and executed Node
         // parents; filtering from the last L0 would orphan those nodes.  Legacy
         // non-Graph traces keep the reRoute-aware last-agent-chain projection.
-        List<SpanEntity> chainSpans = containsGraphStructure(spans)
+        List<SpanEntity> chainSpans = nativeTrace || containsGraphStructure(spans)
                 ? spans
                 : extractLastAgentChain(spans);
         // Build span tree from filtered chain
@@ -746,6 +844,18 @@ public class TraceQueryService {
         vo.setDurationStatus(duration.status());
         vo.setDurationReason(duration.reason());
         vo.setCollectedSpans(buildCollectedSpans(spans));
+        var nativeLink = nativeTrace ? attachNativeBusinessRun(vo, spans) : null;
+        var nativeTiming = nativeLink == null ? null : nativeTiming(spans, nativeLink.workflowSpanId());
+        var nativeModels = nativeLink == null ? null : nativeModelSummary(spans, nativeLink, nativeTiming);
+        if (nativeLink != null) {
+            spanTree.forEach(node -> projectNativeSpanTree(node, nativeLink));
+            vo.getCollectedSpans().forEach(node -> projectNativeSpan(node, nativeLink));
+            duration = nativeTiming.duration();
+            totalDurationMs = duration.milliseconds();
+            vo.setTotalDurationMs(totalDurationMs);
+            vo.setDurationStatus(duration.status());
+            vo.setDurationReason(duration.reason());
+        }
         List<String> actualSystems = systemKeysOf(spans).stream().sorted().toList();
         vo.setSystemKeys(actualSystems);
         vo.setSystemKey(actualSystems.size() == 1 ? actualSystems.get(0) : null);
@@ -773,7 +883,8 @@ public class TraceQueryService {
         // 旧实现从 firstSpan（最早 span，可能是 L0）取 sessionId，且跨 span 聚合会跳过无 parent 的根
         // （workflow.input 正是这种根），于是同一条 trace 会出现「列表空、详情也空、但属性里明明有值」。
         SpanEntity entrySpan = semanticEntrySpan(spans, null);
-        String[] identity = resolveTraceIdentity(spans, null, null);
+        String[] identity = resolveTraceIdentity(spans, null,
+                nativeLink == null ? null : findSpan(spans, nativeLink.workflowSpanId()));
         String sessionId = identity[0];
         String userId = identity[1];
         Map<String, String> attrs = extractBusinessAttributes(spans,
@@ -806,14 +917,14 @@ public class TraceQueryService {
             resolvedIntent = rootAttrs.getOrDefault("intent", rootAttrs.get("domain"));
         }
         vo.setIntent(resolvedIntent != null && !resolvedIntent.isBlank() ? resolvedIntent : "未识别");
-        vo.setAgentChain(summary[1]);
+        vo.setAgentChain(nativeLink == null ? summary[1] : vo.getWorkflowName());
 
         // TTFT — compute from first LLM span startTime vs trace root startTime
-        Long ttftVal = computeTTFT(spans);
+        Long ttftVal = nativeModels != null ? nativeModels.ttft() : nativeTrace ? null : computeTTFT(spans);
         if (ttftVal != null) {
             vo.setTtft(ttftVal);
             vo.setTtftMs(ttftVal);
-        } else {
+        } else if (!nativeTrace) {
             String ttftStr = attrs.get("llm.first_token_time");
             if (ttftStr != null) {
                 try {
@@ -828,7 +939,7 @@ public class TraceQueryService {
 
         // Use the same root/HTTP/recovered-attempt policy as the list. The
         // earliest sorted item can be a router, not the actual trace root.
-        String rawStatusCode = resolveTraceStatus(spans).statusCode();
+        String rawStatusCode = resolveTraceStatus(spans, !nativeTrace).statusCode();
         vo.setStatusCode(rawStatusCode);
         vo.setStatus(switch (rawStatusCode) {
             case "ERROR" -> "🔴异常";
@@ -954,6 +1065,7 @@ public class TraceQueryService {
         if (traceStartMs == Long.MAX_VALUE) {
             traceStartMs = (firstSpan.getStartTime() != null) ? firstSpan.getStartTime().toEpochMilli() : 0;
         }
+        if (nativeTiming != null && nativeTiming.start() != null) traceStartMs = nativeTiming.start();
         vo.setWaterfallSpans(buildWaterfallSpans(spanTree, spanMap, traceStartMs));
 
         // ── E2E 首响（RUN-003）：优先 L0 信封 e2e.first_visible_time，禁止用 LLM TTFT 冒充。
@@ -961,7 +1073,7 @@ public class TraceQueryService {
         vo.setE2eFirstMs(computeE2eFirstMs(spans, traceStartMs));
 
         // 内联快照：跳过非法 JSON、重复节点 id 和身份不一致的定义，取第一份匹配的。
-        if (difyNativeRuns == null || !difyNativeRuns.nativeTrace(spans)) {
+        if (!nativeTrace) {
             vo.setGraphDefinition(selectInlineGraphDefinition(spans, vo));
         }
 
@@ -995,7 +1107,7 @@ public class TraceQueryService {
             vo.setReRoutePath(buildFullAgentChain(spans));
         }
 
-        attachBusinessRuns(vo, spans);
+        if (!nativeTrace) attachBusinessRuns(vo, spans);
         AuxModelSummaryService auxService = auxModelSummaryService != null
                 ? auxModelSummaryService
                 : new AuxModelSummaryService(spanRepository, objectMapper);
@@ -1008,6 +1120,12 @@ public class TraceQueryService {
         var evidence = new LinkedHashMap<>(vo.getFieldEvidence());
         if (vo.getGraphDefinition() != null && !vo.getGraphDefinition().isBlank()) {
             evidence.put("graphDefinition", Map.of("status", "AVAILABLE"));
+        }
+        if (nativeModels != null) {
+            vo.setTokenTotal(nativeModels.tokens());
+            if (nativeModels.ttft() != null) {
+                evidence.put("ttft", Map.of("status", "AVAILABLE", "source", "DIFY_EXPLICIT_TTFT"));
+            }
         }
         // computeTTFT also exposes historical start-offset lower bounds. A number
         // alone is not first-token provenance; preserve its old evidence here.
@@ -1031,7 +1149,7 @@ public class TraceQueryService {
             }
             vo.setFieldEvidence(evidence);
         }
-        ProviderFirstOutputTiming.resolve(spans).ifPresent(first -> {
+        if (!nativeTrace) ProviderFirstOutputTiming.resolve(spans).ifPresent(first -> {
             vo.setTtft(first.requestMs()); vo.setTtftMs(first.requestMs());
             vo.setModelFirstOutputMs(first.modelMs()); vo.setFirstOutputTiming(first.timing());
             var resolved = new LinkedHashMap<>(vo.getFieldEvidence());
@@ -1046,6 +1164,77 @@ public class TraceQueryService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private DifyNativeRunResolver difyNativeRuns;
 
+    private DifyNativeRunResolver.Link attachNativeBusinessRun(TraceDetailVO vo, List<SpanEntity> spans) {
+        vo.setBusinessRuns(List.of());
+        if (hasUnsafeSpanIdentity(spans)) {
+            vo.setGraphDefinitionUnavailableReason(
+                    com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+            return null;
+        }
+        var link = difyNativeRuns.resolve(vo.getTraceId(), spans).orElse(null);
+        if (link == null) return null;
+        var binding = link.binding();
+        var topology = nativeTopology(binding);
+        if (!safeNativeLink(link) || topology != null && com.observability.ingest.GraphIdentitySafety
+                .hasUnsafeDefinition(topology.getDefinitionJson(), objectMapper)) {
+            vo.setGraphDefinitionUnavailableReason(
+                    com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+            return null;
+        }
+        boolean boundDefinition = trustedNativeTopology(binding, topology);
+        String definition = boundDefinition ? topology.getDefinitionJson() : null;
+        vo.setBusinessRuns(List.of(com.observability.ingest.BusinessRunAssembler.external(
+                binding, definition, link.rows(), objectMapper, boundDefinition ? topology.getTopologySource() : null,
+                boundDefinition ? link.workflowSpanId() : null)));
+        if (!boundDefinition) return null;
+        vo.setGraphDefinition(definition);
+        vo.setDifyWorkflow(true);
+        vo.setWorkflowName(binding.getGraphId());
+        vo.setWorkflowStatus(binding.getSourceStatus());
+        return link;
+    }
+
+    private void projectNativeSpanTree(SpanNodeVO span, DifyNativeRunResolver.Link link) {
+        projectNativeSpan(span, link);
+        if (span.getChildren() != null) {
+            span.getChildren().forEach(child -> projectNativeSpanTree(child, link));
+        }
+    }
+
+    private void projectNativeSpan(SpanNodeVO span, DifyNativeRunResolver.Link link) {
+        String operation;
+        if (link.workflowSpanId().equals(span.getSpanId())) {
+            span.setSpanKind("GRAPH_RUN");
+            operation = "Dify Workflow";
+        } else {
+            var node = link.nodes().get(span.getSpanId());
+            if (node == null) {
+                String kind = normalizeSpanKind(span.getOperationName(), span.getAttributes());
+                if (!"GRAPH_RUN".equals(kind) && !"GRAPH_NODE".equals(kind)) span.setSpanKind(kind);
+                return;
+            }
+            span.setSpanKind("GRAPH_NODE");
+            span.setNodeId(node.id());
+            if (DIFY_MODEL_NODES.contains(node.type())) {
+                Integer input = nullableToken(span.getAttributes(), "gen_ai.usage.input_tokens");
+                Integer output = nullableToken(span.getAttributes(), "gen_ai.usage.output_tokens");
+                if (input != null || output != null) {
+                    span.setTokenBreakdown(new TokenBreakdownVO(null, null, input, output));
+                }
+            }
+            operation = node.type().matches("[a-z][a-z0-9-]{0,31}")
+                    ? "Dify Node (" + node.type() + ")" : "Dify Node";
+        }
+        span.setGraphId(link.binding().getGraphId());
+        span.setGraphRunId(link.run());
+        span.setOperationName(operation);
+        span.setAgentName(operation);
+    }
+
+    private static SpanEntity findSpan(List<SpanEntity> spans, String spanId) {
+        return spans.stream().filter(span -> spanId.equals(span.getSpanId())).findFirst().orElse(null);
+    }
+
     private void attachBusinessRuns(TraceDetailVO vo, List<SpanEntity> spans) {
         if (hasUnsafeSpanIdentity(spans)) {
             vo.setGraphDefinition(null);
@@ -1058,34 +1247,26 @@ public class TraceQueryService {
         // The public detail path authorizes the complete Span set first. A mixed
         // trace correctly has no global systemKey; each run retains its own owner.
         var runIdsBySystem = new java.util.LinkedHashMap<String, java.util.LinkedHashSet<String>>();
-        boolean nativeTrace = difyNativeRuns != null && difyNativeRuns.nativeTrace(spans);
-        var nativeLink = nativeTrace ? difyNativeRuns.resolve(vo.getTraceId(), spans) : Optional.<DifyNativeRunResolver.Link>empty();
-        if (nativeTrace) {
-            nativeLink.ifPresent(link ->
-                    runIdsBySystem.computeIfAbsent(link.system(), ignored -> new java.util.LinkedHashSet<>())
-                            .add(link.run()));
-        } else {
-            for (SpanEntity span : spans) {
-                String system = span.getSystemKey();
-                if (system == null || system.isBlank()
-                        || com.observability.ingest.SystemResolution.UNKNOWN.equals(system)) continue;
-                var runIds = runIdsBySystem.computeIfAbsent(system, ignored -> new java.util.LinkedHashSet<>());
-                String runId = parseAttributes(span.getAttributes()).get("graph.run.id");
-                if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) runIds.add(runId);
-            }
-            if (sessionFactEvents != null) {
-                for (var owner : runIdsBySystem.entrySet()) {
-                    for (var event : sessionFactEvents.findByTraceIdAndSystemKey(vo.getTraceId(), owner.getKey())) {
-                        if (!owner.getKey().equals(event.getSystemKey()) || !vo.getTraceId().equals(event.getTraceId())) continue;
-                        String runId = event.getGraphRunId();
-                        if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(runId)
-                                || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(event.getGraphId())) {
-                            vo.setGraphDefinitionUnavailableReason(
-                                    com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
-                            continue;
-                        }
-                        if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) owner.getValue().add(runId);
+        for (SpanEntity span : spans) {
+            String system = span.getSystemKey();
+            if (system == null || system.isBlank()
+                    || com.observability.ingest.SystemResolution.UNKNOWN.equals(system)) continue;
+            var runIds = runIdsBySystem.computeIfAbsent(system, ignored -> new java.util.LinkedHashSet<>());
+            String runId = parseAttributes(span.getAttributes()).get("graph.run.id");
+            if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) runIds.add(runId);
+        }
+        if (sessionFactEvents != null) {
+            for (var owner : runIdsBySystem.entrySet()) {
+                for (var event : sessionFactEvents.findByTraceIdAndSystemKey(vo.getTraceId(), owner.getKey())) {
+                    if (!owner.getKey().equals(event.getSystemKey()) || !vo.getTraceId().equals(event.getTraceId())) continue;
+                    String runId = event.getGraphRunId();
+                    if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(runId)
+                            || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(event.getGraphId())) {
+                        vo.setGraphDefinitionUnavailableReason(
+                                com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
+                        continue;
                     }
+                    if (runId != null && !runId.isBlank() && !"CHAT_ONLY".equals(runId)) owner.getValue().add(runId);
                 }
             }
         }
@@ -1095,9 +1276,8 @@ public class TraceQueryService {
             String system = owner.getKey();
             var runIds = owner.getValue();
             for (String runId : runIds) {
-                var binding = nativeLink.isPresent() ? nativeLink.map(DifyNativeRunResolver.Link::binding)
-                        : graphRunBindings.findBySystemKeyAndRunId(system, runId);
-                if (nativeLink.isEmpty() && binding.isPresent() && binding.get().sourceDomain() != null) continue;
+                var binding = graphRunBindings.findBySystemKeyAndRunId(system, runId);
+                if (binding.isPresent() && binding.get().sourceDomain() != null) continue;
                 if (binding.isEmpty() || !system.equals(binding.get().getSystemKey())
                         || !runId.equals(binding.get().getRunId())) continue;
                 if (com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(binding.get().getGraphId())
@@ -1108,7 +1288,6 @@ public class TraceQueryService {
                 }
                 String definitionJson = null;
                 String topologySource = null;
-                String nativeDefinitionSpan = null;
                 if (graphTopologies != null) {
                     var topology = graphTopologies.findBySystemKeyAndGraphIdAndContentHash(
                             system, binding.get().getGraphId(), binding.get().getContentHash())
@@ -1126,23 +1305,11 @@ public class TraceQueryService {
                     // Preserve the legacy single-system definition policy. A single
                     // run in a mixed trace does not become a global definition.
                     if (runIds.size() == 1 && systemKeysOf(spans).size() == 1 && topology.isPresent()
-                            && !nativeTrace && matchesBoundDefinition(binding.get(), definitionJson, spans)) {
+                            && matchesBoundDefinition(binding.get(), definitionJson, spans)) {
                         boundDefinition = definitionJson;
                     }
-                    if (nativeLink.isPresent() && runIds.size() == 1 && systemKeysOf(spans).size() == 1
-                            && topology.isPresent() && binding.get().getRevision() > 0 && "workflow_snapshot".equals(topologySource)
-                            && java.util.Objects.equals(binding.get().getDifyWorkflowVersion(),
-                                    topology.get().getDifyWorkflowVersion())
-                            && matchesNativeDefinition(binding.get(), definitionJson)) {
-                        nativeDefinitionSpan = nativeLink.get().workflowSpanId();
-                    }
                 }
-                if (nativeTrace && nativeDefinitionSpan == null) {
-                    definitionJson = null;
-                    topologySource = null;
-                }
-                var executionRows = nativeLink.isPresent() ? nativeLink.get().rows()
-                        : graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(system, runId);
+                var executionRows = graphRunExecutions.findBySystemKeyAndRunIdOrderByStepIndexAsc(system, runId);
                 if (executionRows.stream().anyMatch(row ->
                         com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getExecutionId())
                                 || com.observability.ingest.GraphIdentitySafety.isUnsafeIdentifier(row.getNodeId())
@@ -1151,9 +1318,8 @@ public class TraceQueryService {
                             com.observability.ingest.GraphIdentitySafety.SENSITIVE_ID_REDACTED);
                     continue;
                 }
-                if (nativeDefinitionSpan != null) boundDefinition = definitionJson;
                 runs.add(com.observability.ingest.BusinessRunAssembler.external(
-                        binding.get(), definitionJson, executionRows, objectMapper, topologySource, nativeDefinitionSpan));
+                        binding.get(), definitionJson, executionRows, objectMapper, topologySource, null));
             }
         }
         vo.setBusinessRuns(runs);
@@ -2143,7 +2309,18 @@ public class TraceQueryService {
         SpanNodeVO vo = new SpanNodeVO();
         vo.setSpanId(entity.getSpanId());
         vo.setParentSpanId(entity.getParentSpanId());
-        vo.setOperationName(entity.getOperationName());
+        boolean nativeSpan = difyNativeRuns != null && difyNativeRuns.nativeTrace(List.of(entity));
+        String operation = entity.getOperationName();
+        if (nativeSpan && !isPresent(operation)) {
+            operation = switch (Objects.toString(entity.getKind(), "")) {
+                case "SERVER" -> "Dify server request";
+                case "CLIENT" -> "Dify client request";
+                case "PRODUCER" -> "Dify task publish";
+                case "CONSUMER" -> "Dify task consume";
+                default -> "Dify internal operation";
+            };
+        }
+        vo.setOperationName(operation);
         vo.setKind(entity.getKind());
         vo.setDurationMs(entity.getDurationMs() != null ? entity.getDurationMs() : 0);
         vo.setClockSkewReason(entity.getClockSkewReason());
@@ -2168,18 +2345,18 @@ public class TraceQueryService {
                 attrs.get("ai.io.prompt"), attrs.get("graph.node.input"))));
         vo.setIoResponse(isAuxSpan ? null : maybeMaskIo(firstNonBlank(
                 attrs.get("ai.io.response"), attrs.get("graph.node.output"))));
-        vo.setSpanKind(normalizeSpanKind(entity.getOperationName(), attrs));
-        if (difyNativeRuns == null || !difyNativeRuns.nativeTrace(List.of(entity))) {
+        vo.setSpanKind(nativeSpan ? "OTHER" : normalizeSpanKind(operation, attrs));
+        if (!nativeSpan) {
             vo.setGraphId(attrs.get("graph.id"));
             vo.setGraphRunId(attrs.get("graph.run.id"));
+            vo.setNodeId(attrs.get("graph.node.id"));
         }
-        vo.setNodeId(attrs.get("graph.node.id"));
         vo.setOutcome(attrs.containsKey("graph.node.outcome")
                 ? attrs.get("graph.node.outcome")
                 : attrs.get("graph.outcome"));
 
         // 解析 Token 信息（辅助模型 span 严禁进入正文 TokenBreakdown）
-        if (!isAuxSpan) {
+        if (!isAuxSpan && !nativeSpan) {
             TokenBreakdownVO token = parseTokenBreakdown(entity.getAttributes());
             if (token != null) {
                 vo.setTokenBreakdown(token);
@@ -2189,14 +2366,14 @@ public class TraceQueryService {
         // ── SpanTree 组件扩展字段 ──
 
         // Agent 名称：取 operationName
-        vo.setAgentName(entity.getOperationName());
+        vo.setAgentName(operation);
 
         // Agent 描述：kind + " span"
         String kind = entity.getKind() != null ? entity.getKind() : "INTERNAL";
         vo.setAgentDesc(kind + " span");
 
         // Agent 层级：根据 operationName 判断
-        vo.setAgentType(determineLayer(entity.getOperationName()));
+        vo.setAgentType(determineLayer(operation));
 
         // LLM 调用列表：占位空数组
         vo.setLlmCalls(new ArrayList<>());
@@ -2575,16 +2752,16 @@ public class TraceQueryService {
             // 必须大于全表业务 trace 数，故下限提到 TRACE_COLLECT_CAP_MIN。
             int cap = Math.min(Math.max(limit * 4, TRACE_COLLECT_CAP_MIN), TRACE_COLLECT_CAP_MAX);
             nativeMatches = findNativeListMatches(from, readable);
-            if (nativeMatches.owners().isEmpty()) {
+            if (nativeMatches.runs().isEmpty()) {
                 traceIds = candidateProjectionEnabled ? spanRepository.findBusinessTraceIdsSince(from, cap, readable)
                         : spanRepository.findBusinessTraceIdsSinceLegacy(from, cap, readable);
             } else {
                 var scope = nativeMatches.scope();
                 traceIds = candidateProjectionEnabled
                         ? spanRepository.findProjectedTraceIdsWithNative(from, cap, readable,
-                                scope.system(), scope.registration(), nativeMatches.owners().keySet())
+                                scope.system(), scope.registration(), nativeMatches.runs().keySet())
                         : spanRepository.findLegacyTraceIdsWithNative(from, cap, readable,
-                                scope.system(), scope.registration(), nativeMatches.owners().keySet());
+                                scope.system(), scope.registration(), nativeMatches.runs().keySet());
             }
             if (traceIds.isEmpty()) {
                 return new ArrayList<>();
@@ -2782,27 +2959,21 @@ public class TraceQueryService {
                                                   java.util.function.Supplier<TrustedRootContext> ctxSupplier,
                                                   NativeListMatches nativeMatches) {
         if (spans == null || spans.isEmpty()) return null;
-        // 归一化「畸大」span 时长（见 SpanDurationNormalizer），使列表「耗时」展示真实量级。
-        SpanDurationNormalizer.normalize(spans);
         String traceId = spans.get(0).getTraceId();
+        boolean nativeTrace = difyNativeRuns != null && difyNativeRuns.nativeTrace(spans);
+        if (!nativeTrace) SpanDurationNormalizer.normalize(spans);
 
-        // 必须有业务 span，否则仅当满足 D8 窄口径可信业务入口根时才可见，排除 OTLP 导出自 trace / 普通 HTTP 噪声
-        boolean hasBusiness = false;
-        SpanEntity firstBiz = null;
-        for (var s : spans) {
-            if (isListBusinessSpan(s)) {
-                hasBusiness = true;
-                if (firstBiz == null) firstBiz = s;
-            }
-        }
-        if (!hasBusiness) {
-            firstBiz = resolveTrustedBusinessEntryRoot(spans, ctxSupplier.get());
-            if (firstBiz == null) {
-                String nativeOwner = nativeMatches == null ? nativeListOwner(traceId, spans) : nativeMatches.owners().get(traceId);
-                if (nativeOwner == null) return null;
-                firstBiz = spans.stream().filter(s -> nativeOwner.equals(s.getSpanId())).findFirst().orElse(null);
-                if (firstBiz == null) return null;
-            }
+        NativeListRun nativeRun = null;
+        SpanEntity firstBiz;
+        if (nativeTrace) {
+            nativeRun = nativeMatches == null ? nativeListRun(traceId, spans) : nativeMatches.runs().get(traceId);
+            if (nativeRun == null || nativeRun.spanCount() != spans.size()) return null;
+            firstBiz = findSpan(spans, nativeRun.owner());
+            if (firstBiz == null) return null;
+        } else {
+            firstBiz = spans.stream().filter(this::isListBusinessSpan).findFirst().orElse(null);
+            if (firstBiz == null) firstBiz = resolveTrustedBusinessEntryRoot(spans, ctxSupplier.get());
+            if (firstBiz == null) return null;
         }
 
         TraceListVO vo = new TraceListVO();
@@ -2811,14 +2982,16 @@ public class TraceQueryService {
         SpanEntity first = spans.get(0);
         vo.setTimestamp(first.getStartTime());
         vo.setSystemKey(first.getSystemKey());
-        TraceDuration duration = resolveTraceDuration(containsGraphStructure(spans) ? spans : extractLastAgentChain(spans));
+        TraceDuration duration = nativeRun == null
+                ? resolveTraceDuration(containsGraphStructure(spans) ? spans : extractLastAgentChain(spans))
+                : nativeRun.timing().duration();
         vo.setDurationMs(duration.milliseconds());
         vo.setDurationStatus(duration.status());
         vo.setDurationReason(duration.reason());
 
         // Trace 状态代表最终请求结果；失败后被同一 LLM 父 Span 的后续成功尝试恢复，
         // 只记录 retryRecovered，不把整条最终成功的 Trace 误报为 ERROR。
-        TraceStatusProjection traceStatus = resolveTraceStatus(spans);
+        TraceStatusProjection traceStatus = resolveTraceStatus(spans, !nativeTrace);
         vo.setStatusCode(traceStatus.statusCode());
         vo.setRetryRecovered(traceStatus.retryRecovered());
         vo.setStatusDot("ERROR".equals(traceStatus.statusCode()) ? "ERR" : traceStatus.statusCode());
@@ -2845,14 +3018,23 @@ public class TraceQueryService {
         }
         vo.setIntent(resolvedIntent != null && !resolvedIntent.isBlank() ? resolvedIntent : "未识别");
         vo.setIntentSequence(buildTraceIntentSequenceFromSpans(spans));
-        vo.setLlmCalls((int) spans.stream().filter(s -> "GEN_AI".equals(
-                normalizeSpanKind(s.getOperationName(), parseAttributes(s.getAttributes())))).count());
-        String l2Agent = extractFinalL2Agent(spans);
-        vo.setAgentChain(l2Agent != null && !l2Agent.isBlank() ? l2Agent : summary[1]);
-        Long ttft = computeTTFT(spans);
-        vo.setTtftMs(ttft != null ? ttft : null);
-        long tokens = aggregateTokenTotal(spans);
-        vo.setTokenTotal(tokens > 0 ? tokens : null);
+        if (nativeRun != null) {
+            vo.setDifyWorkflow(true);
+            vo.setWorkflowName(nativeRun.name());
+            vo.setWorkflowStatus(nativeRun.status());
+            vo.setAgentChain(nativeRun.name());
+            vo.setLlmCalls(nativeRun.models().calls());
+            vo.setTtftMs(nativeRun.models().ttft());
+            vo.setTokenTotal(nativeRun.models().tokens());
+        } else {
+            vo.setLlmCalls((int) spans.stream().filter(s -> "GEN_AI".equals(
+                    normalizeSpanKind(s.getOperationName(), parseAttributes(s.getAttributes())))).count());
+            String l2Agent = extractFinalL2Agent(spans);
+            vo.setAgentChain(l2Agent != null && !l2Agent.isBlank() ? l2Agent : summary[1]);
+            vo.setTtftMs(computeTTFT(spans));
+            long tokens = aggregateTokenTotal(spans);
+            vo.setTokenTotal(tokens > 0 ? tokens : null);
+        }
 
         return vo;
     }
@@ -2983,7 +3165,7 @@ public class TraceQueryService {
      * 下存在同操作、时间上位于失败尝试之后且成功的 Client Span 时才视为已恢复重试。
      * 原始 Span 的 ERROR 状态不被修改，详情和错误指标仍可看到该失败尝试。</p>
      */
-    private TraceStatusProjection resolveTraceStatus(List<SpanEntity> spans) {
+    private TraceStatusProjection resolveTraceStatus(List<SpanEntity> spans, boolean correlateRetriesByOperation) {
         SpanEntity root = findTraceRootSpan(spans);
         if (root != null && isErrorStatus(root.getStatusCode())) {
             return new TraceStatusProjection("ERROR", false);
@@ -2999,7 +3181,8 @@ public class TraceQueryService {
             if (!isErrorStatus(span.getStatusCode())) {
                 continue;
             }
-            if (isRecoveredClientAttempt(span, spans)) {
+            // Sanitized native operation names identify a category rather than a retry target.
+            if (correlateRetriesByOperation && isRecoveredClientAttempt(span, spans)) {
                 retryRecovered = true;
                 continue;
             }

@@ -39,8 +39,11 @@ public class DifyNativeRunResolver {
         this.mapper = mapper;
     }
 
+    record Node(String id, String type, String executionId) {}
+
     record Link(com.observability.ingest.GraphRunBinding binding,
-                List<com.observability.ingest.GraphRunExecution> rows, String workflowSpanId) {
+                List<com.observability.ingest.GraphRunExecution> rows, String workflowSpanId,
+                Map<String, Node> nodes) {
         String system() { return binding.getSystemKey(); }
         String run() { return binding.getRunId(); }
     }
@@ -72,7 +75,7 @@ public class DifyNativeRunResolver {
         var terminalKeys = new HashMap<String, String>();
         var allKeys = new HashMap<String, String>();
         var iterationKeys = new HashSet<String>();
-        var nodes = new HashSet<SpanEntity>();
+        var nodes = new HashMap<String, Node>();
         for (var span : spans) {
             if (!traceId.equals(span.getTraceId()) || !system.equals(span.getSystemKey())
                     || !registration.equals(span.getDifyNativeRegistration())
@@ -107,14 +110,15 @@ public class DifyNativeRunResolver {
                 if (iterationKeys.contains(key)) return Optional.empty();
                 terminalKeys.put(key, node);
             }
-            nodes.add(span);
+            nodes.put(span.getSpanId(), new Node(node, type, key));
         }
         if (terminalKeys.isEmpty() || !connected(spans, byId)) return Optional.empty();
-        var parents = nodes.stream().map(SpanEntity::getParentSpanId).distinct().toList();
+        var nodeSpans = nodes.keySet().stream().map(byId::get).toList();
+        var parents = nodeSpans.stream().map(SpanEntity::getParentSpanId).distinct().toList();
         if (domain == null || parents.size() != 1) return Optional.empty();
         SpanEntity workflow = byId.get(parents.get(0));
-        if (workflow == null || nodes.contains(workflow) || !"INTERNAL".equals(workflow.getKind())
-                || nodes.stream().anyMatch(node -> !"INTERNAL".equals(node.getKind()))) return Optional.empty();
+        if (workflow == null || nodes.containsKey(workflow.getSpanId()) || !"INTERNAL".equals(workflow.getKind())
+                || nodeSpans.stream().anyMatch(node -> !"INTERNAL".equals(node.getKind()))) return Optional.empty();
         JsonNode rootAttributes = attrs(workflow);
         if (rootAttributes == null || !domain.equals(rootDomain(rootAttributes))) return Optional.empty();
         if (admission.usesStructuralRoot()) {
@@ -154,7 +158,7 @@ public class DifyNativeRunResolver {
             }
             if (!consistent || !stored.keySet().containsAll(terminalKeys.keySet())) continue;
             if (answer != null) return Optional.empty();
-            answer = new Link(candidate, List.copyOf(rows), workflow.getSpanId());
+            answer = new Link(candidate, List.copyOf(rows), workflow.getSpanId(), Map.copyOf(nodes));
         }
         return Optional.ofNullable(answer);
     }
