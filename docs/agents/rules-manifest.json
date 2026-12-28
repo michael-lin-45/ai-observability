@@ -18,7 +18,7 @@
     ".qoder/rules/project-obs.md": "f3dfa994514a8b2a0fefcd36523dfd3e64cf8ae43767bd9f93498880ecf81791",
     ".trae/rules/obs-signoff.md": "f3dfa994514a8b2a0fefcd36523dfd3e64cf8ae43767bd9f93498880ecf81791",
     ".trae/rules/project_rules.md": "ff896a3fcaed474cc15a802a1f09e0d6271a3301ed002c5a2c768dbff85d1913",
-    "AGENTS.md": "991fd31208642c135fcaf83d23c10e49dc893a38082b46355b46b9cb49c44552",
+    "AGENTS.md": "01977984f7125899183698d7f645323dff7d194ed6f90c8e87775368fb9dce60",
     "docs/agents/references/context7.md": "032a68812e395ca1924b81ad1d98798794092cd34ae080cd8e03c3e314a1d3a9",
     "docs/agents/references/shell-escaping.md": "6c6a60c19aab1be943430cc7c2aef7b56df99cd56dc42b469c42b723cbdd7762",
     "docs/agents/rules.json": "8c7d38da4654fa5182daaa3fd040c94e8896b286ccae075ac5ec695631dfcc0a",
@@ -34,7 +34,7 @@
     "docs/agents/src/09-efficiency.md": "30bcf93229442920526bd3a91475f8c03291492324e9ccb5e96db1837b7aefa5",
     "docs/agents/src/13-transition.md": "b247daf1fec74995c02f1f2366675247d894f302da0f5fa00707da462bd87916",
     "docs/agents/src/14-obs-entry.md": "67cd3bfbbe7b8363f21c3c2274eaf44c7698b858c367b3eaedec368026b8f72d",
-    "docs/agents/src/15-common-entry.md": "78e15df1a99436e3c69a86a25b8ed0e2a0f09d0c7f4b4b9e82c816a9aae31725",
+    "docs/agents/src/15-common-entry.md": "d92dc0abf10e9298e5b3c11a30d5603afb144940b8d2dc8b8ccd34c8d60a9655",
     "scripts/agents/rules_gen.py": "fa8891545e8b4d76174468741031f4b35ba6f40f09f681724e5c452174ee27fb"
   },
   "identity": {
@@ -57,12 +57,12 @@
       "09-efficiency.md": "30bcf93229442920526bd3a91475f8c03291492324e9ccb5e96db1837b7aefa5",
       "13-transition.md": "b247daf1fec74995c02f1f2366675247d894f302da0f5fa00707da462bd87916",
       "14-obs-entry.md": "67cd3bfbbe7b8363f21c3c2274eaf44c7698b858c367b3eaedec368026b8f72d",
-      "15-common-entry.md": "78e15df1a99436e3c69a86a25b8ed0e2a0f09d0c7f4b4b9e82c816a9aae31725"
+      "15-common-entry.md": "d92dc0abf10e9298e5b3c11a30d5603afb144940b8d2dc8b8ccd34c8d60a9655"
     }
   },
   "profile": "obs",
   "rule_version": "2026-12-23.r2",
-  "source_sha256": "971501e1785ecc982c28d940d9d3a8115e981d3b6ce5504f6652e2f249146cc8",
+  "source_sha256": "534524e9b17e2e3d1976e581ad1152b40c61bc68ea0f22f99ec3c835177eff0c",
   "target_dependencies": {
     ".codebuddy/rules/core.md": [],
     ".codebuddy/rules/project-obs.md": [
