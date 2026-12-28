@@ -424,10 +424,10 @@ describe('Package G — Dynamic on-demand subgraph UI (G05/G07/G09/G10)', () => 
     render(<TraceDetailDrawer visible trace={buildMultiRunDynamicTrace()} onClose={() => {}} />);
     fireEvent.click(await screen.findByTestId('tvd-tabgraph'));
 
-    // Default root view resolves dynamically to order.flow.v1 and shows version badge
+    // Default root view resolves dynamically to order.flow.v1 without a visible version badge
     await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
     expect(canvas()).toHaveAttribute('data-graph-hash', G_HASH_ROOT);
-    expect(screen.getByTestId('tvd-g-def-version')).toHaveTextContent(`rev 1 · ${G_HASH_ROOT.slice(0, 8)}`);
+    expect(screen.queryByTestId('tvd-g-def-version')).toBeNull();
 
     // Two sibling instances of same child hash share a single fetch request (3 total: root, child, grandchild)
     expect(fetchGraphDefinitionMock).toHaveBeenCalledTimes(3);
@@ -525,7 +525,7 @@ describe('Package G — Dynamic on-demand subgraph UI (G05/G07/G09/G10)', () => 
     await waitFor(() => expect(canvas()).toHaveAttribute('data-graph-id', 'order.flow.v1'));
 
     expect(screen.queryByTestId('tvd-mode-compact')).toBeNull();
-    expect(screen.getByTestId('tvd-g-def-version').closest('.tvd-gcommands')).toBeNull();
+    expect(screen.queryByTestId('tvd-g-def-version')).toBeNull();
     expect(screen.getByTestId('tvd-gfull')).toHaveAttribute('aria-pressed', 'true');
     for (const key of ['tvd-gfull', 'tvd-gexecuted-only', 'tvd-gfull']) {
       fireEvent.click(screen.getByTestId(key));

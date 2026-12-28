@@ -356,7 +356,7 @@ async function runPlatformViews(browser, targetInfo) {
         }
         const crumbsCount = await page.locator('[data-testid^="tvd-gcrumb-"]').count();
         subInfo.crumbsCountAfterDrill = crumbsCount;
-        subInfo.childDefVersion = await page.getByTestId('tvd-g-def-version').innerText().catch(() => null);
+        subInfo.childDefVersion = await page.getByTestId('tvd-graphview').getAttribute('data-graph-revision').catch(() => null);
         subInfo.drilled = crumbsCount >= 2;
         await page.screenshot({ path: path.join(outDir, `subgraph-child-${vp.tag}.png`) });
 

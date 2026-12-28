@@ -304,10 +304,10 @@ function RunModeCanvas({
     setSubflowMenu(null);
     stepSeq.current = -1;
     if (typeof document !== 'undefined') {
-      document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
-      document.querySelectorAll('#tvd-gsvg .pulse').forEach((x) => x.classList.remove('pulse'));
+      svgRef.current?.querySelectorAll('.runedge').forEach((x) => x.classList.remove('runedge'));
+      svgRef.current?.querySelectorAll('.pulse').forEach((x) => x.classList.remove('pulse'));
     }
-  }, [canvasRunKey, clearTimers]);
+  }, [canvasRunKey, clearTimers, executedOnly, foldBranches, expandedClusterIds, hiddenKinds]);
   React.useImperativeHandle(viewportApiRef, () => ({
     getSnapshot: () => ({
       scrollLeft: scrollRef.current?.scrollLeft || 0,
@@ -603,34 +603,54 @@ function RunModeCanvas({
   };
 
   /* ── 回放序列：逐节点 + 进入该节点的边 + Agent↔LLM 往返 ── */
-  const buildSteps = () => buildReplaySteps(items, edges, isDefinition ? tvd.occ : [], {
-    sequential: composite || !!endAnchor?.wrapped,
-  })
-    .filter(step => {
+  const buildSteps = () => {
+    const runs = isDefinition ? matchedBusinessRuns(tvd) : [];
+    const visits = runs.length === 1 ? runs[0].executions : null;
+    // Prefer a complete, explicitly ordered execution list to millisecond span order.
+    const observed = visits?.map(v => v.nodeId);
+    const order = observed?.length && runs[0].executionListComplete === true
+      && observed.every(id => tvd.occ.includes(id)) && tvd.occ.every(id => observed.includes(id))
+      ? observed : tvd.occ;
+    return buildReplaySteps(items, edges, isDefinition ? order : [], {
+      sequential: composite || !!endAnchor?.wrapped,
+    }).filter(step => {
       if (step.type !== 'edge') return true;
       const edge = edges[step.idx];
-      return edge && businessEdgeProofIds(tvd, items[edge.from], items[edge.to]).length > 0;
+      return edge && (edge.routingOrder || businessEdgeProofIds(tvd, items[edge.from], items[edge.to]).length > 0);
+    }).flatMap(step => {
+      if (step.type !== 'llm') return [step];
+      const calls = items[step.idx].llmBranches;
+      const { serial } = partitionSerialStub(calls);
+      const index = serial.indexOf(calls[step.llmIdx]);
+      if (index < 0) return [step, { ...step, returning: true }];
+      return index === serial.length - 1 ? [step, { ...step, returning: true, stub: true }] : [step];
     });
+  };
 
   const applyLit = (step) => {
-    document.querySelectorAll('#tvd-gsvg .runedge').forEach((x) => x.classList.remove('runedge'));
-    document.querySelectorAll('#tvd-gsvg .pulse').forEach((x) => x.classList.remove('pulse'));
+    svgRef.current?.querySelectorAll('.runedge').forEach((x) => x.classList.remove('runedge'));
+    svgRef.current?.querySelectorAll('.pulse').forEach((x) => x.classList.remove('pulse'));
     if (!step) return;
     if (step.type === 'edge') {
-      const el = document.querySelector(`#tvd-gsvg [data-edge="${step.idx}"]`);
+      const el = svgRef.current?.querySelector(`[data-edge="${step.idx}"]`);
       if (el) el.classList.add('runedge');
       return;
     }
     if (step.type === 'llm') {
-      const el = document.querySelector(`#tvd-gsvg [data-llm="${step.idx}-${step.llmIdx}"]`);
+      const el = svgRef.current?.querySelector(`[data-llm="${step.idx}-${step.llmIdx}"]`);
       if (el) {
-        el.classList.add('pulse');
-        el.querySelectorAll('.g-edge').forEach((p) => p.classList.add('runedge'));
+        const stub = svgRef.current?.querySelector(`[data-stub-for="${step.idx}"]`);
+        const paths = el.querySelectorAll('.g-edge');
+        const line = step.returning
+          ? (step.stub ? stub : el)?.querySelectorAll('.g-edge')[1]
+          : paths[0] || stub?.querySelector('.g-edge');
+        line?.classList.add('runedge');
+        if (!step.returning) el.classList.add('pulse');
         playTimers.current.push(setTimeout(() => el.classList.remove('pulse'), 700));
       }
       return;
     }
-    const el = document.querySelector(`#tvd-gsvg [data-node="${step.idx}"]`);
+    const el = svgRef.current?.querySelector(`[data-node="${step.idx}"]`);
     if (el) {
       el.classList.add('pulse');
       playTimers.current.push(setTimeout(() => el.classList.remove('pulse'), 700));
@@ -640,8 +660,9 @@ function RunModeCanvas({
   const playAll = () => {
     clearTimers();
     let t = 0;
-    for (const step of buildSteps()) {
-      playTimers.current.push(setTimeout(() => applyLit(step), t));
+    stepSeq.current = -1;
+    for (const [index, step] of buildSteps().entries()) {
+      playTimers.current.push(setTimeout(() => { stepSeq.current = index; applyLit(step); }, t));
       t += 700;
     }
   };
@@ -816,15 +837,6 @@ function RunModeCanvas({
                 </li>
               ))}
             </ol>
-            {defMeta?.contentHash && (
-              <span
-                className="tvd-gcrumb-ver"
-                data-testid="tvd-g-def-version"
-                title={phrase('图定义修订号与内容哈希') + ' · ' + defMeta.contentHash}
-              >
-                {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
-              </span>
-            )}
           </nav>
         )}
         <div className="tvd-gcommands">
@@ -913,15 +925,6 @@ function RunModeCanvas({
               );
             })}
           </span>
-          {breadcrumbs.length <= 1 && defMeta?.contentHash && (
-            <span
-              className="tvd-gcrumb-ver"
-              data-testid="tvd-g-def-version"
-              title={phrase('图定义修订号与内容哈希') + ' · ' + defMeta.contentHash}
-            >
-              {defMeta.revision != null ? `rev ${defMeta.revision}` : 'hash'} · {defMeta.contentHash.slice(0, 8)}
-            </span>
-          )}
           <span className="tvd-gzoom" role="group" aria-label={phrase('画布缩放')}>
             <button
               className="tvd-tgl tvd-gzoom-btn"
@@ -1620,7 +1623,7 @@ function GraphCanvas({
               drawn.push(
                 <g
                   key={`stub-${it.idx}`}
-                  data-testid="tvd-g-stub"
+                  data-testid="tvd-g-stub" data-stub-for={it.idx}
                   data-llm-attach="stub"
                   className={satHidden ? 'legend-hide' : undefined}
                   pointerEvents="none"

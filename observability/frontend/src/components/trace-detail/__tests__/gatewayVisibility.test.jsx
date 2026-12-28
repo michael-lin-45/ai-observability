@@ -38,3 +38,19 @@ test('gateway visibility preserves business children and recorded parent edges',
   expect(ids()).toHaveLength(7);
   expect(container.querySelector('[data-from="inner"][data-to="call"]')).toBeTruthy();
 });
+
+test('recommendation shows actual summary values, preserving zero without exposing raw fields', () => {
+  const aux = {spanId:'aux', parentSpanId:'root', operationName:'rank', spanKind:'RECOMMENDATION',
+    durationMs:2,attributes:{'ai.aux.candidate_count': '789', 'ai.aux.result_count': '0',
+      'ai.aux.input_tokens':'64','ai.aux.output_tokens':'90','ai.aux.private':'DO_NOT_SHOW'}};
+  const trace = {traceId:'aux-trace',durationMs:10,spanTree:[
+    {spanId:'root', operationName:'request',spanKind:'HTTP',durationMs:10,children:[aux]}]};
+  window.history.replaceState(null, '', '/trace');
+  const {container}=render(<TraceDetailDrawer visible trace={trace} onClose={()=>{}} />);
+  fireEvent.click(container.querySelector('.tvd-row[data-id="aux"]'));
+  fireEvent.click(screen.getByTestId('tvd-dtab-in'));
+  expect(screen.getByTestId('tvd-aux-in')).toHaveTextContent('候选数789');
+  fireEvent.click(screen.getByTestId('tvd-dtab-out'));
+  expect(screen.getByTestId('tvd-aux-out')).toHaveTextContent('有效结果数0');
+  expect(screen.getByTestId('tvd-aux-out')).not.toHaveTextContent('DO_NOT_SHOW');
+});

@@ -1125,6 +1125,8 @@ export function ioEmptyReason(span, tone = 'in') {
   const messages = { disabled: '采集已关闭', redacted: '内容已脱敏隐藏', not_applicable: '此节点无适用的 IO',
     empty: '采集内容为空', no_change: '状态摘要无变化', not_collected: '未采集到内容' };
   if (Object.hasOwn(messages, status)) return messages[status];
+  if (['recommendation', 'embedding', 'rerank'].includes(span?.type))
+    return tone === 'in' ? '未采集辅助模型输入摘要' : '未采集辅助模型输出摘要';
   if (span?.type === 'http') return tone === 'in' ? '未采集 HTTP 请求体' : '未采集 HTTP 响应体';
   const errType = span && span.attributes ? span.attributes['error.type'] : null;
   if (span && span.type === 'llm' && tone === 'out' && errType === 'empty_response') {
@@ -2216,8 +2218,16 @@ export const GRAPH_STUB_PAD_Y = 8;
 export const GRAPH_STUB_LABEL_H = 14;
 
 export function atomicSatellitesOf(span) {
-  return (span?.children || []).filter((c) =>
-    !FOLDED_KINDS.includes(c.type) && !MAIN_PATH_KINDS.includes(c.type));
+  return (span?.children || []).flatMap(c => {
+    if (FOLDED_KINDS.includes(c.type) || MAIN_PATH_KINDS.includes(c.type)) return [];
+    // Project a transparent internal wrapper only when its direct children are
+    // verified AI calls. Keep the original trace tree and graph boundaries intact.
+    if (c.type === 'other' && c.id && c.parentId === span.id && c.children?.length &&
+        c.children.every(child => child.parentId === c.id && AI_CALL_KINDS.includes(child.type))) {
+      return c.children;
+    }
+    return [c];
+  });
 }
 
 /**

@@ -98,9 +98,42 @@ test('only explicit predecessor IDs connect decisions to the dispatch owning thi
   expect(screen.queryByTestId('tvd-extra-calls')).toBeNull();
   expect(container.querySelectorAll('[data-edge-state="ROUTING_ORDER"]')).toHaveLength(2);
   expect(container.querySelectorAll('#tvd-gsvg [data-span-id="dispatch"]')).toHaveLength(1);
+  const step = () => fireEvent.click(screen.getByTestId('tvd-gstep'));
+  step();
+  expect(container.querySelector('.pulse')).toHaveAttribute('data-span-id', 'classify');
+  const arrows = container.querySelectorAll('[data-span-id="dispatch"] .g-edge');
+  for (const arrow of arrows) {
+    step();
+    expect([...container.querySelectorAll('.runedge')]).toEqual([arrow]);
+  }
+  step();
+  expect(container.querySelector('.runedge')).toHaveAttribute('data-edge-state', 'ROUTING_ORDER');
+  step();
+  expect(container.querySelector('.pulse')).toHaveAttribute('data-span-id', 'send');
   expect(orchestrationEntries({...tvd,canvasParentGraphRunId:'parent'})).toEqual([]);
   entry.attributes['ai.orchestration.previous_span_id'] = entry.id;
   expect(orchestrationEntries(tvd)).toEqual([]);
   entry.attributes['ai.orchestration.previous_span_id'] = 'missing';
   expect(orchestrationEntries(tvd)).toEqual([]);
+});
+
+test('RAG behind a verified internal wrapper replays in pipeline order without changing raw parents', () => {
+  const tvd = sample();
+  const owner = tvd.byId.get('fetch');
+  const rag = tvd.byId.get('RAG');
+  const wrapper = { id: 'wrapped', type: 'other', parentId: owner.id, children: [rag] };
+  rag.parentId = wrapper.id;
+  owner.children = [wrapper];
+  tvd.byId.set(wrapper.id, wrapper);
+  const { container } = render(<GraphRunView tvd={tvd} />);
+  expect(screen.getByTestId('tvd-extra-calls').querySelector('[data-span-id="RAG"]')).toBeNull();
+  const arrows = screen.getByTestId('tvd-g-stub').querySelectorAll('path');
+  expect(arrows).toHaveLength(2);
+  const step = () => fireEvent.click(screen.getByTestId('tvd-gstep'));
+  step();
+  for (const arrow of arrows) {
+    step();
+    expect([...container.querySelectorAll('.runedge')]).toEqual([arrow]);
+  }
+  expect(rag.parentId).toBe(wrapper.id);
 });

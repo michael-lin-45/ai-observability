@@ -227,6 +227,27 @@ function overviewTokenTotals(tvd) {
   return { totalIn, totalOut, totalCache };
 }
 
+function auxiliarySummary(span, tone) {
+  if (!['recommendation', 'embedding', 'rerank'].includes(span?.type)) return null;
+  const attrs = span.attributes || {};
+  if (['redacted', 'disabled'].includes(attrs[tone === 'in' ? 'ai.io.input.status' : 'ai.io.output.status'])) return null;
+  const fields = tone === 'in'
+    ? [['candidate_count', '候选数'], ['item_count', '输入条数'], ['input_tokens', '输入 Token']]
+    : [['result_count', '有效结果数'], ['output_tokens', '输出 Token'], ['total_tokens', '总 Token']];
+  const rows = fields.flatMap(([key, label]) => {
+    const value = attrs['ai.aux.' + key];
+    return /^\d+$/.test(String(value)) ? [[label, value]] : [];
+  });
+  if (tone === 'out' && ['SUCCESS','ERROR','DEGRADED_EMPTY'].includes(attrs['ai.aux.outcome']))
+    rows.push(['调用结果', attrs['ai.aux.outcome']]);
+  if (!rows.length) return null;
+  return <div className="tvd-sec" data-testid={`tvd-aux-${tone}`}>
+    <div className="tvd-io-note">{phrase('调用摘要 · 未展示原始报文')}</div>
+    <table className="tvd-kvt"><tbody>{rows.map(([label, value]) =>
+      <tr key={label}><th>{phrase(label)}</th><td>{value}</td></tr>)}</tbody></table>
+  </div>;
+}
+
 /** 输入/输出页签（§6.3 三层投影 + 0905 消息分区）：
  * 输入 = SYSTEM 系统提示词 / 历史对话（USER·ASSISTANT，报文无 CONTEXT 字段）/ 当前输入；
  * 输出 = 回复内容 + 流式指标（模型首 token，RUN-004 口径）；L2 截断提示 + L3 rawReserve 关闭态。 */
@@ -244,6 +265,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
   const redactOn = getObsRedactUserData();
 
   if (!io || !io.text || (io.text.trim() === 'null' && (span.type === 'http' || isOverview))) {
+    const summary = auxiliarySummary(span, tone);
     const hasErrorBanner = tone === 'out' && span && span.errInfo;
     return (
       <div>
@@ -254,7 +276,7 @@ function IoTab({ tvd, span, isRoot, isOverview, tone, onOpenReader }) {
           </div>
         )}
         {/* 失败 span 已有原始错误框时，"无输出内容"占位是噪音，不再渲染 */}
-        {!hasErrorBanner && <div className="tvd-empty">{phrase(ioEmptyReason(span, tone))}</div>}
+        {summary || (!hasErrorBanner && <div className="tvd-empty">{phrase(ioEmptyReason(span, tone))}</div>)}
       </div>
     );
   }
