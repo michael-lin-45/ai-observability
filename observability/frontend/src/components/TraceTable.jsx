@@ -98,7 +98,8 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
   const onlyWorkflows = hasWorkflows && traces.every(trace => trace.difyWorkflow === true);
   const category = phrase(onlyWorkflows ? '来源' : hasWorkflows ? '意图 / 来源' : '意图');
   const subject = onlyWorkflows ? phrase('工作流') : hasWorkflows ? phrase('Agents / 工作流') : 'Agents';
-  const firstTiming = phrase(onlyWorkflows ? '模型首 Token 时延' : hasWorkflows ? '首响应 / 首 Token' : '首响应耗时');
+  const firstTiming = onlyWorkflows ? phrase('模型首 Token 时延')
+    : hasWorkflows ? phrase('首响应 / 首 Token') : phrase('首响应耗时');
 
   return (
     <div style={{ position: 'relative', overflowX: 'hidden', width: '100%' }}>
@@ -210,12 +211,15 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 {t.tokenTotal != null ? formatK(t.tokenTotal) : isDify ? phrase('未采集') : '-'}
               </td>
               <td style={TD_STYLE}>
-                <StatusBadge status={t.statusCode} retryRecovered={t.retryRecovered === true}
-                  label={isDify ? phrase('技术状态') : undefined} />
                 {source && (
-                  <div title={source.raw} aria-label={`${phrase('原生运行状态')} · ${source.label}`}>
+                  <div title={source.raw} aria-label={`${phrase('原生运行状态')} · ${source.label}`}
+                    style={{ color: source.cls === 'ok' ? '#237804' : source.cls === 'tvd-chip-err' ? '#b42318' : '#594214', fontWeight: 600 }}>
                     {source.label}
                   </div>
+                )}
+                {(!isDify || (t.statusCode && t.statusCode !== 'UNSET' && t.statusCode !== 'UNKNOWN')) && (
+                  <StatusBadge status={t.statusCode} retryRecovered={t.retryRecovered === true}
+                    label={isDify ? phrase('技术状态') : undefined} />
                 )}
               </td>
               <td style={TD_STYLE}>

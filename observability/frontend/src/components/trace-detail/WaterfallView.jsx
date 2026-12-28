@@ -19,7 +19,10 @@ export function computeKindHidden(tvd, kindFilter, systemFilterOn) {
   const hidden = new Set();
   for (const sp of tvd.spans) {
     if (!kindFilter.has(sp.type)) hidden.add(sp.id);
-    else if (systemFilterOn && (sp.type === 'http' || sp.type === 'db')) {
+    else if (systemFilterOn && tvd.difyWorkflow && !sp.err
+        && ['http', 'db', 'cache', 'queue', 'internal', 'request'].includes(sp.type)) {
+      hidden.add(sp.id);
+    } else if (systemFilterOn && !tvd.difyWorkflow && (sp.type === 'http' || sp.type === 'db')) {
       if (!(sp.type === 'http' && isChatHttpHat(sp))) hidden.add(sp.id);
     }
   }
@@ -118,7 +121,7 @@ export default function WaterfallView({
       <div className="tvd-column-heads" role="row">
         <div className="tvd-column-head structure" role="columnheader">
           <span>{phrase('结构')}</span>
-          <span className="tvd-column-count" data-testid="tvd-span-count">{shownCount} SPANS</span>
+          <span className="tvd-column-count" data-testid="tvd-span-count">{shownCount}{tvd.difyWorkflow ? ' / ' + tvd.spans.length : ''} SPANS</span>
           <button
             className="tvd-column-action"
             id="tvd-bizfilter"

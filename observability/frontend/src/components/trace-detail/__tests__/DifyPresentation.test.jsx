@@ -6,6 +6,7 @@ import { normalizeTraceDetail } from '../../../api/normalizers';
 import { setActiveLocale } from '../../../i18n/locale';
 import TraceTable from '../../TraceTable';
 import TraceDetailDrawer from '../TraceDetailDrawer';
+import { computeKindHidden } from '../WaterfallView';
 import { buildTvdTrace, graphDefinitionCacheKey, layoutCollectedForest } from '../tvdModel';
 
 vi.mock('../../../api/client', () => ({
@@ -120,6 +121,12 @@ test('retains technical operations and classifies them in both native span views
   }
   const tvd = buildTvdTrace(trace);
   const collected = layoutCollectedForest(trace.collectedSpans, tvd);
+  const kinds = new Set(tvd.spans.map(span => span.type));
+  const hidden = computeKindHidden(tvd, kinds, true);
+  expect(hidden.has('tech-1')).toBe(true);
+  expect(hidden.has('tech-3')).toBe(true);
+  expect(hidden.has('attempt-1')).toBe(false);
+  expect(computeKindHidden(tvd, kinds, false).size).toBe(0);
   for (const [index, [operationName, type]] of technical.entries()) {
     const id = `tech-${index}`;
     expect(tvd.byId.get(id)).toMatchObject({ name: operationName, type, rawKind: 'OTHER' });
