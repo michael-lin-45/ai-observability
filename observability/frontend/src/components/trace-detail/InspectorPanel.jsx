@@ -104,6 +104,9 @@ export default function InspectorPanel({
             <span dangerouslySetInnerHTML={ic('check')} />
             {phrase(chip.label)}
           </span>
+          {shown.orphanReason === 'PARENT_SPAN_MISSING' && (
+            <span className="tvd-chip warn" data-testid="tvd-missing-parent-inspector">{phrase('父 Span 缺失')}</span>
+          )}
           <span className="tvd-tag">
             <span dangerouslySetInnerHTML={ic('clock')} />
             {isOverview && <span>{phrase('Trace 概览')} · </span>}

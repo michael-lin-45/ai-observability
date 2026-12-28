@@ -2,6 +2,8 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import TraceDetailDrawer from '../TraceDetailDrawer';
+import { getActiveLocale, setActiveLocale } from '../../../i18n/locale';
+import { normalizeTraceDetail } from '../../../api/normalizers';
 
 /**
  * TVD 抽屉组件测试（回归迁移原 TraceDetailModal.test.jsx + 交互合同 §7）
@@ -174,6 +176,26 @@ test('缺父链提示不补伪节点或图', async () => {
   render(<TraceDetailDrawer trace={{ ...trace, telemetryCompleteness: 'PARTIAL', missingParentCount: 1 }} visible onClose={() => {}} />);
   expect(await screen.findByTestId('tvd-completeness')).toHaveTextContent('部分链路：缺少 1 个父Span');
 });
+
+test.each([['zh-CN', '父 Span 缺失'], ['en-US', 'Parent span missing']])(
+  'only a confirmed missing parent is marked in the waterfall and inspector (%s)', async (locale, label) => {
+    const previous = getActiveLocale();
+    const orphan = { spanId: 'orphan', parentSpanId: 'missing', operationName: 'tool search',
+      spanKind: 'TOOL', durationMs: 50, statusCode: 'OK', orphanReason: 'PARENT_SPAN_MISSING', attributes: {}, children: [] };
+    const filtered = { ...orphan, spanId: 'filtered', parentSpanId: 'hidden', orphanReason: null };
+    try {
+      setActiveLocale(locale);
+      const detail = normalizeTraceDetail({ ...trace, spanTree: locale === 'en-US' ? [orphan] : [filtered, orphan], waterfallSpans: [] });
+      render(<TraceDetailDrawer trace={detail} visible onClose={() => {}} />);
+      const badge = await screen.findByTestId('tvd-missing-parent-row');
+      expect(badge).toHaveTextContent(label);
+      fireEvent.click(badge);
+      expect(screen.getByTestId('tvd-missing-parent-inspector')).toHaveTextContent(label);
+    } finally {
+      setActiveLocale(previous);
+    }
+  }
+);
 
 test('R76-CLOSED 父链闭合时隐藏遥测完整性未证明徽章', async () => {
   render(<TraceDetailDrawer trace={{ ...trace, telemetryCompleteness: 'NOT_PROVEN', missingParentCount: 0 }} visible onClose={() => {}} />);

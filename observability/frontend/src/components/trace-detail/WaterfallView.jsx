@@ -283,6 +283,9 @@ function StructureCell({ span, tvd, expanded, hasChildren, rank, agg, loopExpand
         ? <span className="tvd-modeltag tvd-llm-model" title={span.model}>{span.model}</span>
         : <span className="tvd-model-missing" title={span.name}>{phrase('模型未采集')}</span>
       )}
+      {span.orphanReason === 'PARENT_SPAN_MISSING' && (
+        <span className="tvd-subtag" data-testid="tvd-missing-parent-row">{phrase('父 Span 缺失')}</span>
+      )}
       {span.clockSkewReason && (
         <span
           className="tvd-subtag tvd-clock-skew"

@@ -436,6 +436,7 @@ function flattenTree(nodes, startMap, parentId, depth, acc, traceStartEpochMs, s
       d: Math.max(0, toNum(node.durationMs)),
       rawDurationMs: toNum(node.durationMs),
       clockSkewReason: node.clockSkewReason || null,
+      orphanReason: node.orphanReason || null,
       tok: tokenPair(attributes, node.tokenBreakdown),
       cache: attributes['ai.token.cache'] != null ? toNum(attributes['ai.token.cache']) : null,
       err: isErrSpan(node),
@@ -947,6 +948,7 @@ export function collectedSpanRecord(raw) {
   return {
     id: raw.spanId,
     parentId: raw.parentSpanId || null,
+    orphanReason: raw.orphanReason || null,
     name: model || raw.operationName || raw.spanId,
     type,
     model,

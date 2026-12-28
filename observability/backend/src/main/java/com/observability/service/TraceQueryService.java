@@ -696,9 +696,15 @@ public class TraceQueryService {
                 "graphDefinition", Map.of("status", "WAITING_SOURCE", "reason", "DEFINITION_NOT_PUBLISHED")));
         Set<String> observedSpanIds = spans.stream().map(SpanEntity::getSpanId)
                 .collect(java.util.stream.Collectors.toSet());
-        int missingParents = (int) spans.stream().map(SpanEntity::getParentSpanId)
-                .filter(parent -> parent != null && !parent.isBlank() && !parent.chars().allMatch(c -> c == '0'))
-                .filter(parent -> !observedSpanIds.contains(parent)).count();
+        // 以完整授权采集集判断缺失，视图过滤掉的父节点不算丢失。
+        java.util.function.Predicate<String> missing = parent -> parent != null && !parent.isBlank()
+                && !parent.chars().allMatch(c -> c == '0') && !observedSpanIds.contains(parent);
+        int missingParents = (int) spans.stream().map(SpanEntity::getParentSpanId).filter(missing).count();
+        if (missingParents > 0) {
+            java.util.stream.Stream.concat(spanTree.stream(), vo.getCollectedSpans().stream())
+                    .filter(node -> missing.test(node.getParentSpanId()))
+                    .forEach(node -> node.setOrphanReason("PARENT_SPAN_MISSING"));
+        }
         vo.setMissingParentCount(missingParents);
         vo.setTelemetryCompleteness(missingParents > 0 ? "PARTIAL" : "NOT_PROVEN");
 
@@ -3218,6 +3224,7 @@ public class TraceQueryService {
         Map<String, Object> ws = new LinkedHashMap<>();
         ws.put("spanId", node.getSpanId());
         ws.put("parentSpanId", node.getParentSpanId());
+        if (node.getOrphanReason() != null) ws.put("orphanReason", node.getOrphanReason());
         ws.put("operationName", opName);
         ws.put("label", label);
         ws.put("durationMs", node.getDurationMs());

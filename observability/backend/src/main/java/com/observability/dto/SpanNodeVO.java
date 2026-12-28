@@ -10,6 +10,7 @@ import java.util.Map;
 public class SpanNodeVO {
     private String spanId;
     private String parentSpanId;
+    private String orphanReason;
     private String operationName;
     private String kind;
     private long durationMs;
@@ -47,6 +48,8 @@ public class SpanNodeVO {
     public void setErrorSummary(ErrorSummaryVO errorSummary) { this.errorSummary = errorSummary; }
     public void setSpanId(String spanId) { this.spanId = spanId; }
     public String getParentSpanId() { return parentSpanId; }
+    public String getOrphanReason() { return orphanReason; }
+    public void setOrphanReason(String orphanReason) { this.orphanReason = orphanReason; }
     public void setParentSpanId(String parentSpanId) { this.parentSpanId = parentSpanId; }
     public String getOperationName() { return operationName; }
     public void setOperationName(String operationName) { this.operationName = operationName; }
