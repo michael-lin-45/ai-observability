@@ -83,8 +83,12 @@ final class InsightActivity {
             try {
                 var turns = events.insightTurnResults(systems, window.from(), window.to(), PageRequest.of(0, READ_LIMIT + 1));
                 if (turns.size() <= READ_LIMIT) {
-                    Long fallback = fallbackAnswers(turns);
-                    if (fallback != null) section(output, "satisfaction").put("fallbackAnswers", fallback);
+                    var answers = com.observability.metrics.BusinessEventFunnelQuery.answerOutcomes(turns);
+                    if (answers != null) {
+                        var feedback = section(output, "satisfaction");
+                        feedback.put("fallbackAnswers", answers.fallback());
+                        feedback.put("terminalAnswers", answers.total());
+                    }
                 }
             } catch (RuntimeException failure) {
                 LOG.warn("Insight turn result query failed", failure);
@@ -323,23 +327,6 @@ final class InsightActivity {
                     .add((Number) row[2]);
         }
         return groups.entrySet().stream().map(entry -> entry.getValue().summarize(entry.getKey())).toList();
-    }
-
-    // BUS-002 also includes chitchat. Only use distinguishable terminal outcomes here.
-    static Long fallbackAnswers(List<BusinessEvent> turns) {
-        record Turn(String system, String producer, String session, String turn) {}
-        Map<Turn, String> latest = new LinkedHashMap<>();
-        for (BusinessEvent event : turns) {
-            if (event.getResult() == null || event.getTurnId() == null || event.getTurnId().isBlank()
-                    || event.getSessionId() == null || event.getSessionId().isBlank()) continue;
-            String result = event.getResult().strip().toLowerCase(Locale.ROOT);
-            switch (result) {
-                case "normal", "completed", "fallback", "chitchat", "fallback_or_chitchat" ->
-                    latest.put(new Turn(event.getSystemKey(), event.getProducer(), event.getSessionId(), event.getTurnId()), result);
-            }
-        }
-        if (latest.isEmpty() || latest.containsValue("fallback_or_chitchat")) return null;
-        return latest.values().stream().filter("fallback"::equals).count();
     }
 
     private static Map<String, Object> section(Map<String, Object> output, String key) {

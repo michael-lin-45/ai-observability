@@ -36,13 +36,13 @@ class InsightActivityPersistenceTest {
     @Test
     void distinguishesFallbackFromChatAndUsesLatestTerminalResult() {
         var first = new com.observability.model.BusinessEvent();
-        first.setSessionId("s"); first.setTurnId("t"); first.setResult("fallback");
+        first.setEventType("mbank_turn_outcome"); first.setSessionId("s"); first.setTurnId("t"); first.setResult("fallback");
         var next = new com.observability.model.BusinessEvent();
-        next.setSessionId("s"); next.setTurnId("t"); next.setResult("chitchat");
-        assertThat(InsightActivity.fallbackAnswers(List.of(first))).isEqualTo(1L);
-        assertThat(InsightActivity.fallbackAnswers(List.of(first, next))).isZero();
+        next.setEventType("mbank_turn_outcome"); next.setSessionId("s"); next.setTurnId("t"); next.setResult("chitchat");
+        assertThat(com.observability.metrics.BusinessEventFunnelQuery.answerOutcomes(List.of(first)).fallback()).isEqualTo(1L);
+        assertThat(com.observability.metrics.BusinessEventFunnelQuery.answerOutcomes(List.of(first, next)).fallback()).isZero();
         next.setResult("fallback_or_chitchat");
-        assertThat(InsightActivity.fallbackAnswers(List.of(next))).isNull();
+        assertThat(com.observability.metrics.BusinessEventFunnelQuery.answerOutcomes(List.of(next))).isNull();
     }
 
     @Test

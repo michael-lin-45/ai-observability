@@ -94,7 +94,7 @@ def platform():
         api()
         stop('backend')
         sql=f"""INSERT INTO obs_system (system_key,display_name,status,mapping_profile,resource_service_names,deployment_environment,created_at,updated_at)
-        VALUES ('{system}','信用卡服务','ACTIVE','openjiuwen-v1','["card-gateway","card-intent","card-rights","card-mock"]','demo',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+        VALUES ('{system}','信用卡-惠享生活','ACTIVE','openjiuwen-v1','["card-gateway","card-intent","card-rights","card-mock","card-domain-mock","card-local-deal","card-marketing-activities","card-points-mall"]','demo',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
         INSERT INTO obs_system_producer (producer,system_key,created_at) VALUES ('card-gateway','{system}',CURRENT_TIMESTAMP);"""
         h2=w/'m2/com/h2database/h2/2.3.232/h2-2.3.232.jar'
         r=subprocess.run(['java','-Dfile.encoding=UTF-8','-cp',h2,'org.h2.tools.Shell','-url',

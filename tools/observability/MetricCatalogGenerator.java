@@ -46,11 +46,11 @@ import java.util.zip.ZipFile;
  */
 public final class MetricCatalogGenerator {
 
-    private static final int EXPECTED_METRIC_COUNT = 99;
+    private static final int EXPECTED_METRIC_COUNT = 101;
     /** Bump together with the workbook whenever a new SLO round seeds more threshold pairs. */
     private static final int SLO_SEEDED_METRIC_COUNT = 15;
     private static final String SCHEMA_VERSION = "2.0";
-    private static final String CATALOG_VERSION = "2026-12-12.1";
+    private static final String CATALOG_VERSION = "2026-12-28.1";
     private static final String INSTRUMENT_DESCRIPTION_HEADER = "物理Instrument描述";
 
     private static final List<String> DIMENSION_SHEETS = List.of(
@@ -725,7 +725,7 @@ public final class MetricCatalogGenerator {
             case "BUS-021" -> "TerminalSession + SessionRating";
             case "RUN-016" -> "SettledTurnPush";
             case "QLT-027" -> "QuestionSubmitEvent + TurnOutcomeEvent";
-            case "BUS-002", "BUS-003" -> "TurnOutcomeEvent";
+            case "BUS-002", "BUS-003", "BUS-022", "BUS-023" -> "TurnOutcomeEvent";
             case "BUS-007", "BUS-008" -> "SuggestionImpressionEvent + SuggestionClickEvent";
             case "BUS-009", "BUS-018" -> "ResultCardEvent + BusinessFlowStartedEvent";
             case "BUS-012" -> "BusinessFlowStartedEvent + BusinessFlowCompletedEvent";
@@ -869,7 +869,7 @@ public final class MetricCatalogGenerator {
         // cannot be silently treated as a generic derived metric.
         // RUN-024/REL-005/AGT-002 keep empty derived_source_ids: generic RATIO would
         // divide timer duration by a counter. Tagged SQL fallback is RecordingRuleDerivedQuery.
-        if (id.equals("BUS-003") || id.equals("BUS-008") || id.equals("RUN-024") || id.equals("REL-005") || id.equals("AGT-002")) {
+        if (id.equals("BUS-003") || id.equals("BUS-023") || id.equals("BUS-008") || id.equals("RUN-024") || id.equals("REL-005") || id.equals("AGT-002")) {
             return List.of();
         }
         LinkedHashSet<String> references = new LinkedHashSet<>();

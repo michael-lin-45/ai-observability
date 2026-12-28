@@ -10,7 +10,7 @@ RES = 'src/main/resources/observability'
 CAT = 'metric-catalog-v1.yaml'
 PIN = 'contract-v1.lock.json'
 DOCS = 'observability/docs/contracts'
-VERSIONS = {'format': 1, 'schema': '2.0', 'catalog': '2026-12-12.1', 'events': '1.0.0',
+VERSIONS = {'format': 1, 'schema': '2.0', 'catalog': '2026-12-28.1', 'events': '1.0.0',
             'openapi': '1.0.0', 'otlp': 'v1', 'compatible': 'exact'}
 EVIDENCE = 'tools/observability/metric-implementation-evidence.tsv'
 FILES = ['openapi-v1.yaml', 'events-schema-v1.json', 'otlp-resource-conventions.md',

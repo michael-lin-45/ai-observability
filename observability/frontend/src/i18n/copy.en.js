@@ -365,6 +365,7 @@ export const additionalPhrases = {
   "答案点赞数 QLT-021": "Answer likes QLT-021",
   "答案点踩数 QLT-022": "Answer dislikes QLT-022",
   "有评价回答覆盖率 QLT-023": "Rated-answer coverage QLT-023",
+  "兜底回答比例 {0}": "Fallback rate {0}",
   "兜底回答次数": "Fallback answers",
   "按终态回答计数，不含闲聊": "Final answers only, excluding casual chat",
   "主动转人工次数 BUS-001": "Human handoffs BUS-001",

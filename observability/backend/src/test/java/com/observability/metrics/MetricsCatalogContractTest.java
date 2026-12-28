@@ -21,20 +21,20 @@ class MetricsCatalogContractTest {
     private final BackendMetricCatalog catalog = new BackendMetricCatalog();
 
     @Test
-    void listCatalogReturnsExactly99UniqueEntries() {
+    void listCatalogReturnsExactly101UniqueEntries() {
         List<BackendMetricCatalog.MetricCatalogEntry> entries = catalog.listCatalog();
-        assertThat(entries).hasSize(99);
+        assertThat(entries).hasSize(101);
         assertThat(entries.stream().map(BackendMetricCatalog.MetricCatalogEntry::metricId).distinct())
-                .hasSize(99);
+                .hasSize(101);
     }
 
     @Test
-    void defaultViewIs93StandardEntriesAnd6LowGrey() {
+    void defaultViewIs95StandardEntriesAnd6LowGrey() {
         Map<BackendMetricCatalog.ImplementationPriority, Long> byPriority = catalog.listCatalog().stream()
                 .collect(Collectors.groupingBy(
                         BackendMetricCatalog.MetricCatalogEntry::implementationPriority,
                         Collectors.counting()));
-        assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.STANDARD, 93L);
+        assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.STANDARD, 95L);
         assertThat(byPriority).containsEntry(BackendMetricCatalog.ImplementationPriority.LOW, 6L);
     }
 
@@ -110,7 +110,7 @@ class MetricsCatalogContractTest {
                 .collect(Collectors.groupingBy(
                         BackendMetricCatalog.MetricCatalogEntry::status,
                         Collectors.counting()));
-        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.AVAILABLE, 58L);
+        assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.AVAILABLE, 60L);
         assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_SOURCE, 6L);
         assertThat(statuses.getOrDefault(BackendMetricCatalog.ImplementationStatus.WAITING_EVALUATION, 0L)).isZero();
         assertThat(statuses).containsEntry(BackendMetricCatalog.ImplementationStatus.WAITING_EXTERNAL, 35L);

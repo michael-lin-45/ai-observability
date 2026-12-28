@@ -335,7 +335,10 @@ function SatisfactionTab({ active = true } = {}) {
                   <div className="ix-kpi__top"><span className="ix-kpi__label">{phrase('兜底回答次数')}</span></div>
                   <div className="ix-kpi__value">{!pending && Number.isFinite(slice?.observations?.fallbackAnswers)
                     ? slice.observations.fallbackAnswers.toLocaleString() : '—'}</div>
-                  <div className="ix-chart-note">{phrase('按终态回答计数，不含闲聊')}</div>
+                  <div className="ix-chart-note">{!pending && Number.isFinite(slice?.observations?.fallbackAnswers)
+                    && slice.observations.terminalAnswers > 0
+                    ? phrase('兜底回答比例 {0}', [(100 * slice.observations.fallbackAnswers / slice.observations.terminalAnswers).toFixed(2) + '%'])
+                    : phrase('按终态回答计数，不含闲聊')}</div>
                 </div>
               </div>
 
