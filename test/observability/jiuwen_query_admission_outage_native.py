@@ -4,9 +4,8 @@ The recorder forwards original bytes and the backend's actual status/body; it ne
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 import argparse,base64,hashlib,http.cookiejar,http.server,importlib.util,json,os,psutil,secrets,shutil,socket,sqlite3,subprocess,sys,threading,time,urllib.request,urllib.error,urllib.parse,yaml
-W=Path('D:/GitHub/worktrees/mobile-ai-bank-demo-integration-1101');sys.path.insert(0,str(W/'test/observability'))
 from jiuwen_money_http import redis
-parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config-folder',type=Path,required=True);parser.add_argument('--label',required=True);cliArgs=parser.parse_args();root=cliArgs.config_folder.absolute();read=lambda p:json.loads(Path(p).read_text(encoding='utf-8'))
+parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config-folder',type=Path,required=True);parser.add_argument('--label',required=True);parser.add_argument('--model-config',type=Path,required=True);cliArgs=parser.parse_args();root=cliArgs.config_folder.absolute();read=lambda p:json.loads(Path(p).read_text(encoding='utf-8'))
 now=lambda:datetime.now(timezone.utc).isoformat()
 def sha(p):
  with Path(p).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -34,7 +33,7 @@ def bound(port):
 activePorts=[ports[r] for r in allRoles+['redis','reranker','backend','collectorHttp','gateway']]+[inputs['managementPort']]
 assert all(not bound(port) for port in activePorts)
 assert sha(inputs['modelDefaults'])==inputs['modelDefaultsSha256']
-defaults=yaml.safe_load(Path(inputs['modelDefaults']).read_text(encoding='utf-8-sig'));local=yaml.safe_load((W/'config/application-local.yml').read_text(encoding='utf-8-sig'))
+defaults=yaml.safe_load(Path(inputs['modelDefaults']).read_text(encoding='utf-8-sig'));local=yaml.safe_load((cliArgs.model_config).read_text(encoding='utf-8-sig'))
 chat={**defaults['models']['chat'],**local['models']['chat']}
 def resolve(v):
  v=str(v)
@@ -60,7 +59,7 @@ assert subprocess.run(['icacls',str(private),'/inheritance:r','/grant:r',who+':(
 # The existing cloud API key stays in its original vault and is never copied.
 write(private/'generated-deployment-keys.json',{k:v for k,v in env.items() if k.startswith(('JIUWEN_PUSH_','JIUWEN_BR_PAIR_')) or k in ['OBS_INGEST_TOKEN','OPENJIUWEN_SERVICE_OTEL_SESSION_EVENTS_TOKEN']})
 receipt['privateContinuationKeys']={'path':str(private/'generated-deployment-keys.json'),'sha256':sha(private/'generated-deployment-keys.json'),'acl':'current user and SYSTEM only; excluded from public evidence'}
-receipt['model']={'base':base,'name':model,'proxy':'disabled','configSha256':sha(W/'config/application-local.yml'),'credentialsPersisted':False}
+receipt['model']={'base':base,'name':model,'proxy':'disabled','configSha256':sha(cliArgs.model_config),'credentialsPersisted':False}
 original=Path(inputs['backend']);originalSha=sha(original)
 # Fresh H2: schema and explicit system registration, no historical database or auth copied.
 import zipfile
