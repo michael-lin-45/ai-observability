@@ -15,9 +15,15 @@ const trace = {
   statusCode: 'OK',
 };
 
-test('shows the observed intent sequence while the broad intent remains available', () => {
+test('the explicit final business intent takes precedence over intermediate routing decisions', () => {
+  render(<TraceTable traces={[{ ...trace, finalIntent: 'UNSUPPORTED', intentSequence: 'CHAT->UNKNOWN' }]} onViewDetail={() => {}} />);
+  expect(screen.getByText('UNSUPPORTED')).toBeInTheDocument();
+  expect(screen.queryByText('UNKNOWN')).toBeNull();
+});
+
+test('shows the last observed intent when there is no explicit result', () => {
   render(<TraceTable traces={[{ ...trace, intentSequence: 'ORCHESTRATION->BILL_ACCOUNT_QUERY' }]} onViewDetail={() => {}} />);
-  expect(screen.getByTitle('ORCHESTRATION->BILL_ACCOUNT_QUERY')).toBeInTheDocument();
+  expect(screen.queryByText('ORCHESTRATION')).toBeNull();
   expect(screen.getByText('BILL_ACCOUNT_QUERY')).toBeInTheDocument();
 });
 

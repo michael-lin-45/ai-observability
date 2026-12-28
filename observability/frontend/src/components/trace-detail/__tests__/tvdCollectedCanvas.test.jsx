@@ -189,6 +189,26 @@ describe('无业务图的银行请求路由顺序', () => {
     expect(screen.getAllByRole('button', { name: /qwen-test/ })).toHaveLength(2);
   });
 
+  test('领域判定直接结束时，已返回的模型挂回路由并显示双向箭头', () => {
+    const ui = openRoute({ ...input, operationName: 'POST /api/bank/chat', spanKind: 'HTTP', attributes: {} },
+      [{ ...domain, attributes: { intent: 'CHAT' } }],
+      [{ ...llm, parentSpanId: 'domain', attributes: { 'ai.io.response': 'CHAT' } }]);
+    expect(routingEdges(ui)).toHaveLength(1);
+    expect(ui.querySelectorAll('[data-llm]')).toHaveLength(1);
+    expect(ui.querySelectorAll('path[marker-end="url(#tvdarr-llm)"]')).toHaveLength(2);
+  });
+
+  test('续办保留已声明的预校验技能和路由关系', () => {
+    const ui = openRoute(input, [
+      { ...domain, startEpochMs: 1, attributes: { intent: 'WEALTH' } },
+      { ...context, startEpochMs: 2, attributes: { intent: 'FOLLOW' } },
+      { spanId: 'preview', parentSpanId: 'request', spanKind: 'SKILL', operationName: 'skill:preview',
+        startEpochMs: 5, durationMs: 5, attributes: { 'ai.orchestration.stage': 'PRECHECK' } },
+    ]);
+    expect(routingEdges(ui)).toHaveLength(3);
+    expect(ui.querySelector('[data-span-id="preview"]')).toBeInTheDocument();
+  });
+
   test('续办仅展示已执行的两级路由，不合成购买子图', () => {
     const first = { ...domain, startEpochMs: 12, attributes: { 'routing.domain': 'WEALTH' } };
     const follow = { ...context, startEpochMs: 12, attributes: { 'routing.decision': 'FOLLOW' } };

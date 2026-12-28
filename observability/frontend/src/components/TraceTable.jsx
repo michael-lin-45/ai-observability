@@ -154,7 +154,7 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
                 <span style={{ ...MONO_STYLE, fontSize: 11 }}>{cellText(t.userId)}</span>
               </td>
               <td style={TD_STYLE}>
-                <IntentBadge intent={t.intentSequence || t.intent} />
+                <IntentBadge intent={t.finalIntent || t.intentSequence || t.intent} />
               </td>
               <td style={TD_STYLE} title={formatAgentChain(t.agentChain)}>
                 {/* 整行可点开链路详情：Agents 用蓝色示意可交互（与 TraceID 链接同色） */}
@@ -193,56 +193,28 @@ function TraceTable({ traces = [], onViewDetail, loading }) {
 }
 
 function IntentBadge({ intent }) {
-  const raw = intent == null || intent === '' ? '-' : String(intent);
+  const raw = String(intent || '-').split(/\s*(?:->|→)\s*/).filter(Boolean).at(-1) || '-';
   if (raw === '-' || raw === '未识别') return <span>{raw}</span>;
-  const parts = raw.split(/\s*->\s*/).filter(Boolean);
-  if (parts.length <= 1) {
-    const meta = INTENT_BADGE;
-    return (
-      <span
-        title={raw}
-        style={{
-          display: 'inline-block',
-          padding: '2px 8px',
-          borderRadius: 4,
-          fontSize: 11,
-          fontWeight: 500,
-          background: meta.bg,
-          color: meta.color,
-          border: `1px solid ${meta.border}`,
-          textAlign: 'center',
-        }}
-      >
-        {raw}
-      </span>
-    );
-  }
+  const meta = INTENT_BADGE;
   return (
-    <span title={raw} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
-      {parts.map((p, i) => {
-        const meta = INTENT_BADGE;
-        return (
-          <span key={`${p}-${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-            {i > 0 && <span style={{ color: 'rgba(0,0,0,.35)', fontSize: 10 }}>→</span>}
-            <span
-              style={{
-                display: 'inline-block',
-                padding: '1px 6px',
-                borderRadius: 4,
-                fontSize: 10,
-                fontWeight: 600,
-                background: meta.bg,
-                color: meta.color,
-                border: `1px solid ${meta.border}`,
-              }}
-            >
-              {p}
-            </span>
-          </span>
-        );
-      })}
+    <span
+      title={raw}
+      style={{
+        display: 'inline-block',
+        padding: '2px 8px',
+        borderRadius: 4,
+        fontSize: 11,
+        fontWeight: 500,
+        background: meta.bg,
+        color: meta.color,
+        border: `1px solid ${meta.border}`,
+        textAlign: 'center',
+      }}
+    >
+      {raw}
     </span>
   );
+
 }
 
 function StatusBadge({ status, retryRecovered = false }) {

@@ -25,6 +25,18 @@ import static org.mockito.Mockito.mock;
  */
 class TraceQueryServiceListProjectionTest {
 
+    @Test
+    void listKeepsFinalEntryIntentSeparateFromRouterHistory() throws Exception {
+        var root = span("root", null, "HTTP", "workflow.input", 1, 300, "{\"intent\":\"UNSUPPORTED\"}");
+        var first = span("domain", "root", "AGENT", "L0-DomainRouter", 2, 10, "{\"intent\":\"CHAT\"}");
+        var last = span("sub", "root", "AGENT", "L1-SubGraphRouter", 13, 20, "{\"intent\":\"UNKNOWN\"}");
+        var row = listVo(List.of(root, first, last));
+        assertEquals("UNSUPPORTED", row.getFinalIntent());
+        assertEquals("CHAT->UNKNOWN", row.getIntentSequence());
+        assertEquals(null, listVo(List.of(root, first, last,
+                span("other", null, "HTTP", "workflow.input", 50, 10, null))).getFinalIntent());
+    }
+
     private void assertDurationPair(List<SpanEntity> spans, Long expected, String reason) throws Exception {
         TraceListVO list = listVo(spans);
         Method assembler = TraceQueryService.class.getDeclaredMethod("assembleTraceDetail", String.class, List.class);

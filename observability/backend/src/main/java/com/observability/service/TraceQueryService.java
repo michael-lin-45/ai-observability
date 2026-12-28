@@ -2630,6 +2630,17 @@ public class TraceQueryService {
         }
         vo.setIntent(resolvedIntent != null && !resolvedIntent.isBlank() ? resolvedIntent : "未识别");
         vo.setIntentSequence(buildTraceIntentSequenceFromSpans(spans));
+        // Only a unique entry span can override the observed routing sequence.
+        var roots = spans.stream().filter(s -> isBlank(s.getParentSpanId())
+                || s.getParentSpanId().chars().allMatch(c -> c == '0')).limit(2).toList();
+        if (roots.size() == 1) {
+            var attrs = parseAttributes(roots.get(0).getAttributes());
+            var terminal = attrs.get("intent");
+            if (!isBlank(terminal) && !isRouterOperation(roots.get(0).getOperationName())
+                    && terminal.matches("[a-zA-Z0-9_.:-]{1,96}")) {
+                vo.setFinalIntent(terminal);
+            }
+        }
         vo.setLlmCalls((int) spans.stream().filter(s -> "GEN_AI".equals(
                 normalizeSpanKind(s.getOperationName(), parseAttributes(s.getAttributes())))).count());
         vo.setAgentChain(summary[1]);

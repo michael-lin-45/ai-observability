@@ -814,6 +814,8 @@ class BusinessEventFunnelQueryTest {
         events.add(reasonedOutcome("q-3", "fallback", "REROUTE_EXHAUSTED", T0.minusSeconds(70)));
         events.add(reasonedOutcome("q-4", "fallback", "UNABLE_TO_ANSWER", T0.minusSeconds(65)));
         events.add(reasonedOutcome("q-4", "completed", null, T0.minusSeconds(60)));
+        // A valid business rule denial is not a model refusal or fallback.
+        events.add(reasonedOutcome("q-5", "error", "BUSINESS_REJECTED", T0.minusSeconds(55)));
 
         assertThat(lastValue("QLT-027", events)).isEqualTo(0.4);
     }

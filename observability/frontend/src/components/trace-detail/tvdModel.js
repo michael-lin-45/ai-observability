@@ -934,12 +934,14 @@ function selectRoutingPath(trace) {
   const contextDecision = decision(context, 'routing.decision');
   // These are siblings in OTLP. Only connect known stages with consistent
   // decisions and timing. A failed decision still represents an executed stage.
-  const continuation = children.length === 2 && contextDecision === 'FOLLOW';
+  const precheck = children.find(s => collectedKind(s) === 'skill'
+    && s.attributes?.['ai.orchestration.stage'] === 'PRECHECK');
+  const continuation = children.length === (precheck ? 3 : 2) && contextDecision === 'FOLLOW';
   const stopped = children.length === 3 && contextDecision === 'SWITCH' && subgraph
     && (decision(subgraph, 'routing.intent') === 'UNKNOWN' || isErrSpan(subgraph));
   if (!fallback && routeDomain && (continuation || stopped)) {
-    const stages = continuation ? [domain, context] : [domain, context, subgraph];
-    if (stages.every((s, i) => collectedKind(s) === 'agent' && Number.isFinite(s.startEpochMs)
+    const stages = continuation ? [domain, context, ...(precheck ? [precheck] : [])] : [domain, context, subgraph];
+    if (stages.every((s, i) => (s === precheck || collectedKind(s) === 'agent') && Number.isFinite(s.startEpochMs)
         && (!i || s.startEpochMs >= stages[i-1].startEpochMs + stages[i-1].durationMs - 1))) {
       const ids = new Set(stages.map(s => s.spanId));
       const llmCalls = spans.filter(s => ids.has(s.parentSpanId) && collectedKind(s) === 'llm');
@@ -951,7 +953,11 @@ function selectRoutingPath(trace) {
   const handoffHandler = chat?.attributes?.['routing.mode'] === 'keyword_handoff';
   const unresolved = decision(subgraph, 'routing.intent') === 'UNKNOWN';
   let stages;
-  if (fallback) {
+  if (children.length === 1 && !fallback && spans.some(s => s.parentSpanId === domain.spanId
+      && collectedKind(s) === 'llm' && !isErrSpan(s)
+      && (s.attributes?.['ai.io.response'] || Number(s.attributes?.['ai.token.output']) > 0))) {
+    stages = [domain];
+  } else if (fallback) {
     stages = [domain, context, subgraph, fallback];
     if (children.length !== 4 || domain.attributes?.['routing.mode'] !== 'slot_fill'
         || decision(context, 'routing.decision') !== 'SWITCH' || !unresolved
